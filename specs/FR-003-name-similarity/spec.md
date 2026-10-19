@@ -59,17 +59,17 @@ act on. No deletion, pure analysis.
 
 ## Acceptance criteria
 
-- [ ] AC-1: `book.pdf`, `book (1).pdf`, `book (2).pdf` in the catalog
+- [x] AC-1: `book.pdf`, `book (1).pdf`, `book (2).pdf` in the catalog
       → one `book` group of 3.
-- [ ] AC-2: `photo.jpg` and `photo.png` do NOT group — different ext.
-- [ ] AC-3: `a.pdf` + `a (1).pdf` byte-identical → shown with `=`
+- [x] AC-2: `photo.jpg` and `photo.png` do NOT group — different ext.
+- [x] AC-3: `a.pdf` + `a (1).pdf` byte-identical → shown with `=`
       marker; `a.pdf` + `a (2).pdf` different bytes → no `=`.
-- [ ] AC-4: `img_2.jpg` + `img.jpg`, `doc - Copy.docx` + `doc.docx`
+- [x] AC-4: `img_2.jpg` + `img.jpg`, `doc - Copy.docx` + `doc.docx`
       grouped by their base.
-- [ ] AC-5: `--json` emits parseable JSON; `--type`/`--min-size`
+- [x] AC-5: `--json` emits parseable JSON; `--type`/`--min-size`
       filter groups.
-- [ ] AC-6: No similar names → friendly message, exit 0.
-- [ ] AC-7: `dotnet test` green with normalizer cases (each marker
+- [x] AC-6: No similar names → friendly message, exit 0.
+- [x] AC-7: `dotnet test` green with normalizer cases (each marker
       type, edge cases: empty stem after strip, `(n)` inside name
       not stripped mid-word).
 
