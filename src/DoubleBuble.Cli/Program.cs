@@ -124,6 +124,18 @@ int DbStatus()
     return 1;
 }
 
+/// <summary>Preflight: schema must be current before commands that touch the catalog.</summary>
+bool SchemaIsCurrent(string connectionString)
+{
+    if (Db.PendingMigrations(connectionString).Count == 0)
+    {
+        return true;
+    }
+
+    AnsiConsole.MarkupLine("[yellow]schema is behind — run db migrate[/]");
+    return false;
+}
+
 int Scan()
 {
     AppConfig cfg = store.Load();
@@ -135,9 +147,8 @@ int Scan()
         return 1;
     }
 
-    if (Db.PendingMigrations(connStr).Count > 0)
+    if (!SchemaIsCurrent(connStr))
     {
-        AnsiConsole.MarkupLine("[yellow]schema is behind — run db migrate[/]");
         return 2;
     }
 
@@ -177,9 +188,8 @@ int DedupList(string[] arguments)
     bool asJson = arguments.Contains("--json");
     string connStr = store.Load().ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
-    if (Db.PendingMigrations(connStr).Count > 0)
+    if (!SchemaIsCurrent(connStr))
     {
-        AnsiConsole.MarkupLine("[yellow]schema is behind — run db migrate[/]");
         return 2;
     }
 
