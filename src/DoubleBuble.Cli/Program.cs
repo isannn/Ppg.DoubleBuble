@@ -1,9 +1,11 @@
 ﻿using DoubleBuble.Core;
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Config;
+using DoubleBuble.Core.Dedup;
 using DoubleBuble.Core.Scan;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
+using System.Text.Json;
 
 string? configPath = OptionValue(args, ConfigKeys.ConfigOptionName);
 string[] command = args.Where((arg, i) => arg != ConfigKeys.ConfigOptionName
@@ -23,6 +25,7 @@ try
         ["db", "migrate"] => DbRun(connectionString => Db.Migrate(connectionString), "migrate"),
         ["db", "status"] => DbStatus(),
         ["scan"] => Scan(),
+        ["dedup", "list", ..] => DedupList(command),
         _ => Usage(),
     };
 }
@@ -161,6 +164,97 @@ int Scan()
     return 0;
 }
 
+int DedupList(string[] arguments)
+{
+    string? fileType = OptionValue(arguments, "--type");
+    string minSizeText = OptionValue(arguments, "--min-size") ?? "0";
+    if (!long.TryParse(minSizeText, out long minSize) || minSize < 0)
+    {
+        AnsiConsole.MarkupLine($"[red]bad --min-size:[/] {minSizeText.EscapeMarkup()}");
+        return 1;
+    }
+
+    bool asJson = arguments.Contains("--json");
+    string connStr = store.Load().ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (Db.PendingMigrations(connStr).Count > 0)
+    {
+        AnsiConsole.MarkupLine("[yellow]schema is behind — run db migrate[/]");
+        return 2;
+    }
+
+    DupReport report = new DedupService(new PgCatalog(connStr))
+        .LoadReportAsync(fileType, minSize).GetAwaiter().GetResult();
+
+    if (asJson)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(BuildJson(report), DedupJson.Options));
+        return 0;
+    }
+
+    if (report.Groups.Count == 0)
+    {
+        AnsiConsole.MarkupLine("[green]no exact duplicates found[/] — run scan if the catalog is empty");
+        return 0;
+    }
+
+    int index = 0;
+    foreach (DupGroup group in report.Groups)
+    {
+        index++;
+        var table = new Table().Border(TableBorder.Rounded)
+            .Title($"[bold]#{index}[/] {DedupService.FormatBytes(group.SizeBytes)} × {group.Count} files"
+                + $" — wasted [yellow]{DedupService.FormatBytes(group.WastedBytes)}[/]"
+                + $"  sha256 {group.Sha256Hex[..12]}…");
+        table.AddColumn("path");
+        table.AddColumn("type");
+        table.AddColumn("flags");
+        foreach (DupMember member in group.Members)
+        {
+            table.AddRow(
+                member.Path.EscapeMarkup(),
+                member.FileType,
+                member.TypeMismatch ? "[orange1]type_mismatch[/]" : string.Empty);
+        }
+        AnsiConsole.Write(table);
+    }
+
+    AnsiConsole.MarkupLine(
+        $"[bold]{report.Stats.Groups}[/] groups, [bold]{report.Stats.Files}[/] duplicate files,"
+        + $" wasted [yellow]{DedupService.FormatBytes(report.Stats.WastedBytes)}[/]");
+    return 0;
+}
+
+static object BuildJson(DupReport report)
+{
+    return new
+    {
+        generated_at = DateTimeOffset.UtcNow,
+        stats = new
+        {
+            report.Stats.Groups,
+            files = report.Stats.Files,
+            wasted_bytes = report.Stats.WastedBytes,
+        },
+        groups = report.Groups.Select(group => new
+        {
+            sha256 = group.Sha256Hex,
+            size_bytes = group.SizeBytes,
+            count = group.Count,
+            wasted_bytes = group.WastedBytes,
+            members = group.Members.Select(member => new
+            {
+                member.Path,
+                member.Name,
+                member.Ext,
+                file_type = member.FileType,
+                member.SizeBytes,
+                type_mismatch = member.TypeMismatch,
+            }),
+        }),
+    };
+}
+
 static string? OptionValue(string[] arguments, string name)
 {
     int index = Array.IndexOf(arguments, name);
@@ -174,8 +268,19 @@ int Usage()
           roots list | roots add <path> | roots remove <path>
           db init | db migrate | db status
           scan — walk roots into the catalog
+          dedup list [--type photo|video|ebook|other] [--min-size N] [--json]
+            — exact duplicates by size+sha256
         options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
         PG: env DOUBLEBUBLE__ConnectionString
         """);
     return command.Length == 0 ? 0 : 1;
+}
+
+static class DedupJson
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        WriteIndented = true,
+    };
 }
