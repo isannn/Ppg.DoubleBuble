@@ -2,6 +2,7 @@
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Config;
 using DoubleBuble.Core.Dedup;
+using DoubleBuble.Core.Names;
 using DoubleBuble.Core.Scan;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -27,6 +28,7 @@ try
         ["db", "status"] => DbStatus(),
         ["scan"] => Scan(),
         ["dedup", "list", ..] => DedupList(command),
+        ["names", ..] => NamesList(command),
         _ => Usage(),
     };
 }
@@ -236,6 +238,92 @@ CliResult DedupList(string[] arguments)
     return CliResult.Ok;
 }
 
+CliResult NamesList(string[] arguments)
+{
+    string? fileType = OptionValue(arguments, "--type");
+    string minSizeText = OptionValue(arguments, "--min-size") ?? "0";
+    if (!long.TryParse(minSizeText, out long minSize) || minSize < 0)
+    {
+        return CliResult.Usage($"bad --min-size: {minSizeText}");
+    }
+
+    bool asJson = arguments.Contains("--json");
+    string connStr = store.Load().ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    NameReport report = new NameSimService(new PgCatalog(connStr))
+        .LoadReportAsync(fileType, minSize).GetAwaiter().GetResult();
+
+    if (asJson)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(BuildNamesJson(report), DedupJson.Options));
+        return CliResult.Ok;
+    }
+
+    if (report.Groups.Count == 0)
+    {
+        return CliResult.Info("no similar names found — run scan if the catalog is empty");
+    }
+
+    int index = 0;
+    foreach (NameGroup group in report.Groups)
+    {
+        index++;
+        var table = new Table().Border(TableBorder.Rounded)
+            .Title($"[bold]#{index}[/] \"{group.Base.EscapeMarkup()}.{group.Ext}\" × {group.Count} files");
+        table.AddColumn("path");
+        table.AddColumn("type");
+        table.AddColumn("flags");
+        foreach (NameMember member in group.Members)
+        {
+            string flags = member.ExactDup ? "[green]= exact[/]" : string.Empty;
+            if (member.TypeMismatch)
+            {
+                flags += (flags.Length > 0 ? " " : "") + "[orange1]type_mismatch[/]";
+            }
+            table.AddRow(member.Path.EscapeMarkup(), member.FileType, flags);
+        }
+        AnsiConsole.Write(table);
+    }
+
+    AnsiConsole.MarkupLine(
+        $"[bold]{report.Groups.Count}[/] name-similar groups, [bold]{report.Files}[/] files");
+    return CliResult.Ok;
+}
+
+static object BuildNamesJson(NameReport report)
+{
+    return new
+    {
+        generated_at = DateTimeOffset.UtcNow,
+        stats = new
+        {
+            groups = report.Groups.Count,
+            report.Files,
+        },
+        groups = report.Groups.Select(group => new
+        {
+            @base = group.Base,
+            ext = group.Ext,
+            count = group.Count,
+            members = group.Members.Select(member => new
+            {
+                member.Path,
+                member.Name,
+                member.Ext,
+                file_type = member.FileType,
+                member.SizeBytes,
+                type_mismatch = member.TypeMismatch,
+                exact_dup = member.ExactDup,
+            }),
+        }),
+    };
+}
+
 static object BuildJson(DupReport report)
 {
     return new
@@ -281,6 +369,7 @@ CliResult Usage()
           scan — walk roots into the catalog
           dedup list [--type photo|video|ebook|other] [--min-size N] [--json]
             — exact duplicates by size+sha256
+          names [same options] — same-base-name candidate groups
         options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
         PG: env DOUBLEBUBLE__ConnectionString
         """);
