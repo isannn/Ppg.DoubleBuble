@@ -36,15 +36,34 @@ inode либо пометка protected.
 
 ## Использование
 
-Пользователь ведёт список папок-корней для сканирования
-(`roots add/remove/list`, хранится в конфиге); сканер обходит
-все корни и группирует дубли в т.ч. между разными папками.
+```bash
+set DOUBLEBUBLE__ConnectionString=Host=localhost;Port=5433;Username=doublebuble;Password=...;Database=db_doublebuble
+
+doublebuble db init                      # создать БД + накатить миграции (DbUp)
+doublebuble roots add D:\books           # реестр корней
+doublebuble roots list / remove <path>
+doublebuble scan                         # обход корней → каталог PG
+doublebuble db migrate / db status       # докатить миграции / проверить версию
+```
+
+Конфиг — `doublebuble.json` (дефолт `%APPDATA%\DoubleBuble\`,
+переопределяется `--config`): roots, parallelism, exclusions,
+таблица расширений→тип. Секреты — только env-переменными.
+
+Скан: обход всех корней рекурсивно, классификация по расширению,
+проверка по magic bytes (`type_mismatch`), стриминговый sha256,
+инкрементальность (path+size+mtime без изменений → хэш не считается),
+битые/недоступные файлы → `status=error`, скан не падает.
+
+Билд: `dotnet build`, тесты: `dotnet test` (NUnit),
+паблик: `dotnet publish -c Release -r win-x64 --self-contained
+-p:PublishSingleFile=true` → `doublebuble.exe`.
 
 ## Стек
 
 **.NET 9 / C#**: консоль `doublebuble` (scan/roots/dedup) +
 ASP.NET Core + Blazor Server для веб-ревью; PostgreSQL-каталог
-(postgres-central-srv :5433, БД `doublebuble`, Npgsql/Dapper); ImageSharp для
+(postgres-central-srv :5433, БД `db_doublebuble`, Npgsql/Dapper); ImageSharp для
 перцептивных хэшей. Внешние инструменты через subprocess:
 
 - `ffmpeg`/`ffprobe` — метаданные и кадры видео
