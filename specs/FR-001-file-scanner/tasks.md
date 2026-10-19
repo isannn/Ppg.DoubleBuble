@@ -6,6 +6,6 @@ N — глобальный счётчик задач по проекту. Вет
 | # | Ветка | Задача | Статус |
 |---|-------|--------|--------|
 | task-1 | `tasks/task-1-skeleton` | Каркас: sln + конфиг + roots + db init/migrate + 0001_init.sql | DONE |
-| task-2 | `tasks/task-2-classifier` | `Classifier` (ext→photo/video/ebook/other из конфига) + `SignatureVerifier` (magic bytes по таблице плана; zip/xml-эвристики epub/fb2/mobi; типы без сигнатуры — пропуск), NUnit-тесты на сигнатуры и классификацию | TODO |
-| task-3 | `tasks/task-3-scanner` | `ScannerService`: обход корней (exclusions), diff по path+size+mtime, параллельный streaming sha256, batched upsert через `ICatalog`, статусы ok/error/missing/type_mismatch, `scan_errors`, сводка в консоль, Ctrl+C → aborted | TODO |
-| task-4 | `tasks/task-4-e2e` | Интеграция на синтетическом корпусе (`_fixtures/`): полный прогон + повторный инкрементальный + переименованный txt→pdf; проверка всех AC; README (build/run/scan) | TODO |
+| task-2 | `tasks/task-2-classifier` | classifier + signature verifier + тесты | DONE |
+| task-3 | `tasks/task-3-scanner` | pipeline скана + инкрементальность + сводка | DONE |
+| task-4 | `tasks/task-4-e2e` | e2e на синтетике + README | DONE |
