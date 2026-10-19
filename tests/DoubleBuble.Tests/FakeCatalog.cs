@@ -92,7 +92,7 @@ public sealed class FakeCatalog : ICatalog
             .SelectMany(group => group)
             .Select(file => new DupRow(
                 file.Path, file.Name, file.Ext, file.FileType,
-                file.SizeBytes, file.TypeMismatch, file.Sha256!))
+                file.SizeBytes, file.TypeMismatch, file.Sha256!, file.IsWebAsset))
             .ToList();
         return Task.FromResult(rows);
     }
@@ -107,7 +107,7 @@ public sealed class FakeCatalog : ICatalog
             .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
             .Select(file => new DupRow(
                 file.Path, file.Name, file.Ext, file.FileType,
-                file.SizeBytes, file.TypeMismatch, file.Sha256))
+                file.SizeBytes, file.TypeMismatch, file.Sha256, file.IsWebAsset))
             .ToList();
         return Task.FromResult(rows);
     }

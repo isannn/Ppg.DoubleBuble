@@ -31,7 +31,8 @@ public sealed class NameSimService(ICatalog catalog)
                         ExactDup: row.Sha256 != null
                             && group.Count(other => other != row
                                 && other.Sha256 != null
-                                && other.Sha256.SequenceEqual(row.Sha256)) > 0))
+                                && other.Sha256.SequenceEqual(row.Sha256)) > 0,
+                        row.WebAsset))
                     .OrderBy(member => member.Path, StringComparer.OrdinalIgnoreCase)
                     .ToList()))
             .OrderByDescending(group => group.Count)

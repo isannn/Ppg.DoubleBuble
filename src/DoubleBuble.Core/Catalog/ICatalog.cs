@@ -5,14 +5,15 @@ public enum FileStatus { Ok, Error, Missing }
 public sealed record FileRecord(
     string Path, string Root, string Name, string Ext, string FileType,
     long SizeBytes, long MtimeTicks, byte[]? Sha256,
-    FileStatus Status, bool TypeMismatch, string? ErrorMessage);
+    FileStatus Status, bool TypeMismatch, string? ErrorMessage,
+    bool IsWebAsset = false);
 
 /// <summary>Known catalog entry for diff: size+mtime+sha256.</summary>
 public sealed record KnownFile(long SizeBytes, long MtimeTicks, byte[]? Sha256, FileStatus Status);
 
 public sealed record ScanStats(
     long Total = 0, long New = 0, long Changed = 0, long Unchanged = 0,
-    long Missing = 0, long Errors = 0, long TypeMismatch = 0);
+    long Missing = 0, long Errors = 0, long TypeMismatch = 0, long WebAssets = 0);
 
 /// <summary>Catalog abstraction — PgCatalog (Dapper) and an in-memory fake for tests.</summary>
 public interface ICatalog

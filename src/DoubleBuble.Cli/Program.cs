@@ -174,6 +174,7 @@ CliResult Scan()
     table.AddRow("unchanged", stats.Unchanged.ToString());
     table.AddRow("missing", $"[grey]{stats.Missing}[/]");
     table.AddRow("type_mismatch", stats.TypeMismatch > 0 ? $"[orange1]{stats.TypeMismatch}[/]" : "0");
+    table.AddRow("web_assets", stats.WebAssets > 0 ? $"[blue]{stats.WebAssets}[/]" : "0");
     table.AddRow("errors", stats.Errors > 0 ? $"[red]{stats.Errors}[/]" : "0");
     table.AddRow("elapsed", stopwatch.Elapsed.ToString(@"mm\:ss"));
     AnsiConsole.Write(table);
@@ -218,16 +219,15 @@ CliResult DedupList(string[] arguments)
         var table = new Table().Border(TableBorder.Rounded)
             .Title($"[bold]#{index}[/] {DedupService.FormatBytes(group.SizeBytes)} × {group.Count} files"
                 + $" — wasted [yellow]{DedupService.FormatBytes(group.WastedBytes)}[/]"
-                + $"  sha256 {group.Sha256Hex[..12]}…");
-        table.AddColumn("path");
-        table.AddColumn("type");
-        table.AddColumn("flags");
+                + $"  sha256 {group.Sha256Hex[..CliMarkup.HashPrefixLength]}…");
+        table.AddColumn(CliMarkup.ColPath);
+        table.AddColumn(CliMarkup.ColType);
+        table.AddColumn(CliMarkup.ColFlags);
         foreach (DupMember member in group.Members)
         {
-            table.AddRow(
-                member.Path.EscapeMarkup(),
-                member.FileType,
-                member.TypeMismatch ? "[orange1]type_mismatch[/]" : string.Empty);
+            table.AddRow(member.Path.EscapeMarkup(), member.FileType, JoinFlags(
+                member.TypeMismatch ? CliMarkup.FlagMismatch : null,
+                member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
         AnsiConsole.Write(table);
     }
@@ -275,17 +275,15 @@ CliResult NamesList(string[] arguments)
         index++;
         var table = new Table().Border(TableBorder.Rounded)
             .Title($"[bold]#{index}[/] \"{group.Base.EscapeMarkup()}.{group.Ext}\" × {group.Count} files");
-        table.AddColumn("path");
-        table.AddColumn("type");
-        table.AddColumn("flags");
+        table.AddColumn(CliMarkup.ColPath);
+        table.AddColumn(CliMarkup.ColType);
+        table.AddColumn(CliMarkup.ColFlags);
         foreach (NameMember member in group.Members)
         {
-            string flags = member.ExactDup ? "[green]= exact[/]" : string.Empty;
-            if (member.TypeMismatch)
-            {
-                flags += (flags.Length > 0 ? " " : "") + "[orange1]type_mismatch[/]";
-            }
-            table.AddRow(member.Path.EscapeMarkup(), member.FileType, flags);
+            table.AddRow(member.Path.EscapeMarkup(), member.FileType, JoinFlags(
+                member.ExactDup ? CliMarkup.FlagExact : null,
+                member.TypeMismatch ? CliMarkup.FlagMismatch : null,
+                member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
         AnsiConsole.Write(table);
     }
@@ -319,6 +317,7 @@ static object BuildNamesJson(NameReport report)
                 member.SizeBytes,
                 type_mismatch = member.TypeMismatch,
                 exact_dup = member.ExactDup,
+                web_asset = member.WebAsset,
             }),
         }),
     };
@@ -349,9 +348,15 @@ static object BuildJson(DupReport report)
                 file_type = member.FileType,
                 member.SizeBytes,
                 type_mismatch = member.TypeMismatch,
+                web_asset = member.WebAsset,
             }),
         }),
     };
+}
+
+static string JoinFlags(params string?[] parts)
+{
+    return string.Join(" ", parts.Where(part => !string.IsNullOrEmpty(part)));
 }
 
 static string? OptionValue(string[] arguments, string name)
@@ -362,18 +367,22 @@ static string? OptionValue(string[] arguments, string name)
 
 CliResult Usage()
 {
-    AnsiConsole.MarkupLine("""
-        [bold]doublebuble[/] — photo/video/e-book deduplicator
-          roots list | roots add <path> | roots remove <path>
-          db init | db migrate | db status
-          scan — walk roots into the catalog
-          dedup list [--type photo|video|ebook|other] [--min-size N] [--json]
-            — exact duplicates by size+sha256
-          names [same options] — same-base-name candidate groups
-        options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
-        PG: env DOUBLEBUBLE__ConnectionString
-        """);
+    AnsiConsole.Markup(UsageText.Load());
     return new CliResult(command.Length == 0 ? ExitCodes.Ok : ExitCodes.UsageError);
+}
+
+/// <summary>Help text lives in the embedded resource, not in code.</summary>
+static class UsageText
+{
+    private const string ResourceName = "DoubleBuble.Cli.Resources.usage.txt";
+
+    public static string Load()
+    {
+        using Stream stream = typeof(UsageText).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidOperationException($"missing embedded resource {ResourceName}");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 }
 
 /// <summary>Message severity → console color.</summary>
@@ -422,4 +431,16 @@ static class ExitCodes
     public const int Ok = 0;
     public const int UsageError = 1;
     public const int Failure = 2;
+}
+
+/// <summary>Spectre markup fragments: member flag tags, table columns, hash prefix width.</summary>
+static class CliMarkup
+{
+    public const string FlagMismatch = "[orange1]type_mismatch[/]";
+    public const string FlagWebAsset = "[blue]web_asset[/]";
+    public const string FlagExact = "[green]= exact[/]";
+    public const string ColPath = "path";
+    public const string ColType = "type";
+    public const string ColFlags = "flags";
+    public const int HashPrefixLength = 12;
 }

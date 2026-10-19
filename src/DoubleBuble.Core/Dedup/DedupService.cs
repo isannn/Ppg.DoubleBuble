@@ -32,7 +32,7 @@ public sealed class DedupService(ICatalog catalog)
                 group.Key.Sha256Hex,
                 group.Select(row => new DupMember(
                         row.Path, row.Name, row.Ext, row.FileType,
-                        row.SizeBytes, row.TypeMismatch))
+                        row.SizeBytes, row.TypeMismatch, row.WebAsset))
                     .OrderBy(member => member.Path, StringComparer.OrdinalIgnoreCase)
                     .ToList()))
             .OrderByDescending(group => group.WastedBytes)
