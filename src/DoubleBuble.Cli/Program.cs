@@ -367,18 +367,22 @@ static string? OptionValue(string[] arguments, string name)
 
 CliResult Usage()
 {
-    AnsiConsole.MarkupLine("""
-        [bold]doublebuble[/] — photo/video/e-book deduplicator
-          roots list | roots add <path> | roots remove <path>
-          db init | db migrate | db status
-          scan — walk roots into the catalog
-          dedup list [--type photo|video|ebook|other] [--min-size N] [--json]
-            — exact duplicates by size+sha256
-          names [same options] — same-base-name candidate groups
-        options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
-        PG: env DOUBLEBUBLE__ConnectionString
-        """);
+    AnsiConsole.Markup(UsageText.Load());
     return new CliResult(command.Length == 0 ? ExitCodes.Ok : ExitCodes.UsageError);
+}
+
+/// <summary>Help text lives in the embedded resource, not in code.</summary>
+static class UsageText
+{
+    private const string ResourceName = "DoubleBuble.Cli.Resources.usage.txt";
+
+    public static string Load()
+    {
+        using Stream stream = typeof(UsageText).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidOperationException($"missing embedded resource {ResourceName}");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 }
 
 /// <summary>Message severity → console color.</summary>
