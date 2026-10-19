@@ -24,14 +24,14 @@ try
 }
 catch (Exception ex)
 {
-    log.LogError(ex, "ошибка выполнения");
+    log.LogError(ex, "command failed");
     return 2;
 }
 
 int RootsList(AppConfigStore s)
 {
     var roots = s.Load().Roots;
-    if (roots.Count == 0) { Console.WriteLine("(пусто)"); return 0; }
+    if (roots.Count == 0) { Console.WriteLine("(empty)"); return 0; }
     foreach (var r in roots) Console.WriteLine(r);
     return 0;
 }
@@ -39,12 +39,12 @@ int RootsList(AppConfigStore s)
 int RootsAdd(AppConfigStore s, string path)
 {
     var full = Path.GetFullPath(path).TrimEnd('\\', '/');
-    if (!Directory.Exists(full)) { Console.Error.WriteLine($"нет такой папки: {full}"); return 1; }
+    if (!Directory.Exists(full)) { Console.Error.WriteLine($"no such directory: {full}"); return 1; }
     var cfg = s.Load();
-    if (cfg.Roots.Contains(full, StringComparer.OrdinalIgnoreCase)) { Console.WriteLine($"уже в списке: {full}"); return 0; }
+    if (cfg.Roots.Contains(full, StringComparer.OrdinalIgnoreCase)) { Console.WriteLine($"already in the list: {full}"); return 0; }
     cfg.Roots.Add(full);
     s.SaveRoots(cfg.Roots);
-    Console.WriteLine($"добавлено: {full}");
+    Console.WriteLine($"added: {full}");
     return 0;
 }
 
@@ -52,15 +52,15 @@ int RootsRemove(AppConfigStore s, string path)
 {
     var cfg = s.Load();
     var removed = cfg.Roots.RemoveAll(r => string.Equals(r, Path.GetFullPath(path).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase));
-    if (removed == 0) { Console.WriteLine("не найдено"); return 1; }
+    if (removed == 0) { Console.WriteLine("not found"); return 1; }
     s.SaveRoots(cfg.Roots);
-    Console.WriteLine("удалено");
+    Console.WriteLine("removed");
     return 0;
 }
 
 int DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
 {
-    var cs = store.Load().ConnectionString ?? throw new InvalidOperationException("нет DOUBLEBUBLE__ConnectionString");
+    var cs = store.Load().ConnectionString ?? throw new InvalidOperationException("DOUBLEBUBLE__ConnectionString is not set");
     var res = run(cs);
     if (!res.Successful) { Console.Error.WriteLine(res.Error.Message); return 2; }
     Console.WriteLine($"db {what}: ok");
@@ -70,10 +70,10 @@ int DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
 int Scan()
 {
     var cfg = store.Load();
-    var cs = cfg.ConnectionString ?? throw new InvalidOperationException("нет DOUBLEBUBLE__ConnectionString");
-    if (cfg.Roots.Count == 0) { Console.Error.WriteLine("нет корней — сначала roots add <path>"); return 1; }
+    var cs = cfg.ConnectionString ?? throw new InvalidOperationException("DOUBLEBUBLE__ConnectionString is not set");
+    if (cfg.Roots.Count == 0) { Console.Error.WriteLine("no roots configured — run roots add <path> first"); return 1; }
     var pending = Db.PendingMigrations(cs);
-    if (pending.Count > 0) { Console.Error.WriteLine("схема отстала — выполни db migrate"); return 2; }
+    if (pending.Count > 0) { Console.Error.WriteLine("schema is behind — run db migrate"); return 2; }
 
     using var cts = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
@@ -84,24 +84,24 @@ int Scan()
     sw.Stop();
 
     Console.WriteLine($"""
-        ── итог скана ──────────────────────────
-        всего файлов : {stats.Total}
-        новых        : {stats.New}
-        изменённых   : {stats.Changed}
-        без изменений: {stats.Unchanged}
+        ── scan summary ─────────────────────────
+        total files  : {stats.Total}
+        new          : {stats.New}
+        changed      : {stats.Changed}
+        unchanged    : {stats.Unchanged}
         missing      : {stats.Missing}
         type_mismatch: {stats.TypeMismatch}
-        ошибок       : {stats.Errors}
-        время        : {sw.Elapsed:mm\:ss}
+        errors       : {stats.Errors}
+        elapsed      : {sw.Elapsed:mm\:ss}
         """);
     return 0;
 }
 
 int DbStatus()
 {
-    var cs = store.Load().ConnectionString ?? throw new InvalidOperationException("нет DOUBLEBUBLE__ConnectionString");
+    var cs = store.Load().ConnectionString ?? throw new InvalidOperationException("DOUBLEBUBLE__ConnectionString is not set");
     var pending = Db.PendingMigrations(cs);
-    Console.WriteLine(pending.Count == 0 ? "схема актуальна" : $"ожидают миграции:\n{string.Join("\n", pending)}");
+    Console.WriteLine(pending.Count == 0 ? "schema is up to date" : $"pending migrations:\n{string.Join("\n", pending)}");
     return pending.Count == 0 ? 0 : 1;
 }
 
@@ -114,11 +114,11 @@ static string? OptValue(string[] a, string name)
 int Usage()
 {
     Console.WriteLine("""
-        doublebuble — дедупликатор фото/видео/книг
+        doublebuble — photo/video/e-book deduplicator
           roots list | roots add <path> | roots remove <path>
           db init | db migrate | db status
-          scan — обход корней → каталог
-        опции: --config <path>  (дефолт %APPDATA%\DoubleBuble\doublebuble.json)
+          scan — walk roots into the catalog
+        options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
         PG: env DOUBLEBUBLE__ConnectionString
         """);
     return cmd.Length == 0 ? 0 : 1;
