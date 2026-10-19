@@ -104,6 +104,9 @@ specs/FR-xxx-<slug>/
   In Progress; feature merged to dev (by the user) → Done.
 - Cards get links attached: remote link per feature/task MR + a comment
   when a change partially covers another card.
+- Ask spec/plan approvals and merge confirmations via the interactive
+  question tool (button options like Approve / Request changes /
+  Merged / Not yet), not plain-text prompts.
 
 ## Useful
 
