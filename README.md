@@ -46,6 +46,8 @@ doublebuble scan                         # walk roots → PG catalog
 doublebuble dedup list                   # exact duplicates (size+sha256), grouped
 doublebuble dedup list --type ebook --min-size 1048576
 doublebuble dedup list --json            # machine-readable report
+doublebuble names                        # same-base-name candidate groups
+doublebuble names --json                 # (name (n).ext / - Copy / _2 markers)
 doublebuble db migrate / db status       # apply migrations / check schema version
 ```
 
@@ -78,6 +80,12 @@ JSON contract (stable, consumed by future web UI):
   }]
 }
 ```
+
+`names` — candidate groups by shared *normalized* base name + ext
+(`book (1).pdf`/`book - Copy.pdf`/`img_2.jpg` → base `book`/`img`).
+Members sharing a sha256 are flagged `= exact` (json: `exact_dup`);
+different-ext names never group. Same options as `dedup list`; json
+groups carry `base`, `ext`, `count`, `members[]`.
 
 Build: `dotnet build`, tests: `dotnet test` (NUnit),
 publish: `dotnet publish -c Release -r win-x64 --self-contained

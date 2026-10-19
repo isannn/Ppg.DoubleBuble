@@ -49,6 +49,10 @@ specs/FR-xxx-<slug>/
 - Merge rights: the agent merges `tasks/*` → `features/*` after green
   tests; `features/*` → `dev` and `dev` → `main` — **the user reviews
   and merges** in GitLab (or explicitly approves in chat).
+- **Never squash `dev` → `main`** (and prefer merge commits on every
+  MR): a squashed release gives `main` dev's tree but not its history —
+  the next `dev` → `main` then loses the common ancestor and blows up
+  with add/add conflicts across the whole diff.
 - Commits: `<type>: <what was done>`, type = feat/fix/refactor/docs/test/chore;
   a Jira key (`DB-N`) in the commit body — GitLab auto-comments the card
   (Jira integration enabled).

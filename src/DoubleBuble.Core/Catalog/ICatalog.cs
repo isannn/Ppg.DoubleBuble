@@ -30,4 +30,7 @@ public interface ICatalog
     /// <summary>Member rows of exact-duplicate groups (status=ok, sha256 not null, 2+ per key).</summary>
     Task<List<Dedup.DupRow>> LoadDuplicatesAsync(string? fileType = null, long minSize = 0,
         CancellationToken ct = default);
+    /// <summary>Flat ok-rows for name-similarity analysis (hash may be null for unhashed types).</summary>
+    Task<List<Dedup.DupRow>> LoadNameRowsAsync(string? fileType = null, long minSize = 0,
+        CancellationToken ct = default);
 }

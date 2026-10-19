@@ -54,6 +54,15 @@ public sealed class PgCatalog : ICatalog
         order by f.size_bytes desc, f.path
         """;
 
+    private const string LoadNameRowsSql = """
+        select path, name, ext, file_type, size_bytes, type_mismatch, sha256
+        from files
+        where status = 'ok'
+          and (@fileType is null or file_type = @fileType)
+          and size_bytes >= @minSize
+        order by path
+        """;
+
     private const string FinishScanSql = """
         update scans set finished_at=now(), status=@status,
             total_files=@Total, new_files=@New, changed_files=@Changed,
@@ -175,6 +184,19 @@ public sealed class PgCatalog : ICatalog
         return rows
             .Select(row => new Dedup.DupRow(
                 row.path, row.name, row.ext, row.file_type,
+                row.size_bytes, row.type_mismatch, row.sha256!))
+            .ToList();
+    }
+
+    public async Task<List<Dedup.DupRow>> LoadNameRowsAsync(string? fileType = null, long minSize = 0,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<DupMemberRow> rows = await conn.QueryAsync<DupMemberRow>(
+            new CommandDefinition(LoadNameRowsSql, new { fileType, minSize }, cancellationToken: ct));
+        return rows
+            .Select(row => new Dedup.DupRow(
+                row.path, row.name, row.ext, row.file_type,
                 row.size_bytes, row.type_mismatch, row.sha256))
             .ToList();
     }
@@ -187,7 +209,7 @@ public sealed class PgCatalog : ICatalog
         public string file_type { get; set; } = string.Empty;
         public long size_bytes { get; set; }
         public bool type_mismatch { get; set; }
-        public byte[] sha256 { get; set; } = [];
+        public byte[]? sha256 { get; set; }
     }
 
     private sealed class KnownRow
