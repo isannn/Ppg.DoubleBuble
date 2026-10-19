@@ -1,6 +1,6 @@
 # FR-003: Name-similarity duplicate signal
 
-Status: Approved
+Status: Done
 
 Jira: DB-2 | Branch: `features/FR-003-name-similarity`
 
