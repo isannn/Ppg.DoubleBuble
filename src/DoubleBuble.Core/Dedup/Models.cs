@@ -3,12 +3,13 @@ namespace DoubleBuble.Core.Dedup;
 /// <summary>Flat catalog row: one file belonging to a duplicate group.</summary>
 public sealed record DupRow(
     string Path, string Name, string Ext, string FileType,
-    long SizeBytes, bool TypeMismatch, byte[]? Sha256);
+    long SizeBytes, bool TypeMismatch, byte[]? Sha256,
+    bool WebAsset = false);
 
 /// <summary>One member of an exact-duplicate group.</summary>
 public sealed record DupMember(
     string Path, string Name, string Ext, string FileType,
-    long SizeBytes, bool TypeMismatch);
+    long SizeBytes, bool TypeMismatch, bool WebAsset = false);
 
 /// <summary>Files with identical size_bytes + sha256 (2+ members).</summary>
 public sealed record DupGroup(long SizeBytes, string Sha256Hex, IReadOnlyList<DupMember> Members)
