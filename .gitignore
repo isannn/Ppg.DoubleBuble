@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+_inbox/
+_shots/
+run/
+*.db
+*.sqlite3
+dist/
+build/
+*.egg-info/
+.pytest_cache/
