@@ -6,7 +6,7 @@
 
 ## Ссылки
 
-- **Jira**: http://localhost:8080/projects/DB (ключ `DB`, kanban)
+- **Jira**: http://localhost:8080/projects/DB (ключ `DB`, kanban), первая фича — [DB-1](http://localhost:8080/browse/DB-1)
 - **GitLab**: http://gitlab.ppg.com:8929/main/doublebuble (default branch `dev`)
 - **Карточка проекта**: `D:\projects\hlam\vscode_agentic_experiments\ppg_projects\DoubleBuble\`
   (описание + индекс фич `features.md`)
