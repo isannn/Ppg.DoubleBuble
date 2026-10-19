@@ -14,3 +14,7 @@ build/
 .pytest_cache/
 doublebuble.local.json
 _fixtures/
+bin/
+obj/
+*.user
+.vs/
