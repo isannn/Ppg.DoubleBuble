@@ -4,8 +4,8 @@ Plan: [plan.md](plan.md) (Approved)
 
 | # | Task | Branch | Status |
 |---|------|--------|--------|
-| 9 | guard core: migration + detector + scanner integration + tests | `tasks/task-9-guard-core` | pending |
-| 10 | flag rendering in dedup/names + json + README + smoke | `tasks/task-10-guard-report` | pending |
+| 9 | guard core: migration + detector + scanner integration + tests | `tasks/task-9-guard-core` | done |
+| 10 | flag rendering in dedup/names + json + README + smoke | `tasks/task-10-guard-report` | done |
 
 ## task-9-guard-core
 

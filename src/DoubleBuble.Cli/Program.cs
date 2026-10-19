@@ -174,6 +174,7 @@ CliResult Scan()
     table.AddRow("unchanged", stats.Unchanged.ToString());
     table.AddRow("missing", $"[grey]{stats.Missing}[/]");
     table.AddRow("type_mismatch", stats.TypeMismatch > 0 ? $"[orange1]{stats.TypeMismatch}[/]" : "0");
+    table.AddRow("web_assets", stats.WebAssets > 0 ? $"[blue]{stats.WebAssets}[/]" : "0");
     table.AddRow("errors", stats.Errors > 0 ? $"[red]{stats.Errors}[/]" : "0");
     table.AddRow("elapsed", stopwatch.Elapsed.ToString(@"mm\:ss"));
     AnsiConsole.Write(table);
@@ -224,10 +225,12 @@ CliResult DedupList(string[] arguments)
         table.AddColumn("flags");
         foreach (DupMember member in group.Members)
         {
-            table.AddRow(
-                member.Path.EscapeMarkup(),
-                member.FileType,
-                member.TypeMismatch ? "[orange1]type_mismatch[/]" : string.Empty);
+            string flags = member.TypeMismatch ? "[orange1]type_mismatch[/]" : string.Empty;
+            if (member.WebAsset)
+            {
+                flags += (flags.Length > 0 ? " " : "") + "[blue]web_asset[/]";
+            }
+            table.AddRow(member.Path.EscapeMarkup(), member.FileType, flags);
         }
         AnsiConsole.Write(table);
     }
@@ -285,6 +288,10 @@ CliResult NamesList(string[] arguments)
             {
                 flags += (flags.Length > 0 ? " " : "") + "[orange1]type_mismatch[/]";
             }
+            if (member.WebAsset)
+            {
+                flags += (flags.Length > 0 ? " " : "") + "[blue]web_asset[/]";
+            }
             table.AddRow(member.Path.EscapeMarkup(), member.FileType, flags);
         }
         AnsiConsole.Write(table);
@@ -319,6 +326,7 @@ static object BuildNamesJson(NameReport report)
                 member.SizeBytes,
                 type_mismatch = member.TypeMismatch,
                 exact_dup = member.ExactDup,
+                web_asset = member.WebAsset,
             }),
         }),
     };
@@ -349,6 +357,7 @@ static object BuildJson(DupReport report)
                 file_type = member.FileType,
                 member.SizeBytes,
                 type_mismatch = member.TypeMismatch,
+                web_asset = member.WebAsset,
             }),
         }),
     };

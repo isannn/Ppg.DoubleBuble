@@ -22,10 +22,11 @@ copies, groups them and helps remove extras safely.
 Plus name signals: Telegram auto-save `name (n).ext`
 (book.pdf ↔ book (1).pdf) — name similarity groups candidates.
 
-**Web-assets guard**: small assets of saved web pages (`*_files/`,
-gif/css/js next to `.htm/.html`) are never deleted — pages hold
-relative links and would break. Instead — hardlinks to a single
-inode, or a `protected` flag.
+**Web-assets guard**: files in satellite dirs of saved pages
+(`<name>_files/`, `.fld/`, `.data/` next to `<name>.htm/.html`) are
+flagged `is_web_asset` at scan time — shown in reports (`web_asset`)
+and excluded from future delete actions (hardlinks instead).
+Disable via `"webAssets": false` in config.
 
 Result — a web page with duplicate groups (N≥2): image thumbnails
 and book page previews (pdf/epub/djvu) for visual verification,
