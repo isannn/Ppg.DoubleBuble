@@ -24,6 +24,7 @@ public sealed class DedupService(ICatalog catalog)
     public static List<DupGroup> GroupRows(IEnumerable<DupRow> rows)
     {
         return rows
+            .Where(row => row.Sha256 != null)
             .GroupBy(row => (row.SizeBytes, Sha256Hex: Convert.ToHexString(row.Sha256)))
             .Where(group => group.Count() > 1)
             .Select(group => new DupGroup(
