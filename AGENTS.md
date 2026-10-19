@@ -9,7 +9,7 @@
   near-duplicate копии, группировка, безопасное удаление (quarantine +
   dry-run + undo)
 - Стек (зафиксирован): **.NET 9 / C#** — консоль `doublebuble` (scan/
-  roots/dedup) + ASP.NET Core/Blazor для веб-ревью; SQLite-каталог
+  roots/dedup) + ASP.NET Core + Blazor Server для веб-ревью; SQLite-каталог
   (Microsoft.Data.Sqlite/Dapper); ImageSharp (pHash); subprocess:
   ffmpeg/ffprobe (видео) и **python-сайдкар** `tools/book_preview.py`
   (PyMuPDF — рендер/метаданные pdf/epub/djvu, JSON в stdout)

@@ -40,11 +40,19 @@ inode либо пометка protected.
 (`roots add/remove/list`, хранится в конфиге); сканер обходит
 все корни и группирует дубли в т.ч. между разными папками.
 
-## Стек (предложение)
+## Стек
 
-Python 3.11+, SQLite-каталог, CLI (typer/click); Pillow+imagehash,
-ffmpeg/ffprobe для видео, PyMuPDF/ebooklib для книг.
-Финальный стек фиксируется в `specs/FR-001-*/spec.md`.
+**.NET 9 / C#**: консоль `doublebuble` (scan/roots/dedup) +
+ASP.NET Core + Blazor Server для веб-ревью; SQLite-каталог;
+ImageSharp для перцептивных хэшей. Внешние инструменты через
+subprocess:
+
+- `ffmpeg`/`ffprobe` — метаданные и кадры видео
+- **python-сайдкар** `tools/book_preview.py` — PyMuPDF: рендер
+  страниц/обложек и метаданные pdf/epub/djvu → JSON в stdout
+
+Сайдкар — тонкий скрипт: принимает путь файла, отдаёт JSON
+(cover, pages, title/author/isbn); нужен только для книг.
 
 ## Процесс
 
