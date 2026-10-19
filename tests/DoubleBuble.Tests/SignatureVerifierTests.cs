@@ -71,7 +71,7 @@ public class SignatureVerifierTests
         var p = Path.Combine(_dir, "a.epub");
         using (var zip = new ZipArchive(File.Create(p), ZipArchiveMode.Create))
         {
-            // mimetype должен быть первым и без сжатия
+            // mimetype must be the first entry, uncompressed
             var e = zip.CreateEntry("mimetype", CompressionLevel.NoCompression);
             using var w = new StreamWriter(e.Open());
             w.Write("application/epub+zip");

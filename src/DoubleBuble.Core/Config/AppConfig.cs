@@ -11,7 +11,7 @@ public sealed class AppConfig
     public bool HashOther { get; set; }
     public Dictionary<string, List<string>> Extensions { get; set; } = DefaultExtensions();
 
-    /// <summary>Строка подключения PG — только из env, не хранится в json.</summary>
+    /// <summary>PG connection string — from env only, never stored in json.</summary>
     public string? ConnectionString =>
         Environment.GetEnvironmentVariable("DOUBLEBUBLE__ConnectionString");
 
@@ -23,7 +23,7 @@ public sealed class AppConfig
     };
 }
 
-/// <summary>Загрузка/сохранение doublebuble.json (правка roots через JsonNode — остальные поля не трогаем).</summary>
+/// <summary>Loads/saves doublebuble.json (roots edited via JsonNode — other fields untouched).</summary>
 public sealed class AppConfigStore
 {
     public static readonly JsonSerializerOptions JsonOpts = new()

@@ -14,14 +14,14 @@ create table if not exists scans (
 
 create table if not exists files (
     id              bigint generated always as identity primary key,
-    path            text not null unique,           -- нормализованный абс. путь
-    root            text not null,                  -- корень, породивший запись
+    path            text not null unique,           -- normalized absolute path
+    root            text not null,                  -- scan root that produced the record
     name            text not null,
     ext             text not null default '',
     file_type       text not null,                  -- photo | video | ebook | other
     size_bytes      bigint not null,
-    mtime_ticks     bigint not null,                -- FileTimeUtc ticks: точный roundtrip, без TZ
-    sha256          bytea,                          -- null для other/не хэшированных
+    mtime_ticks     bigint not null,                -- FileTimeUtc ticks: exact roundtrip, no TZ issues
+    sha256          bytea,                          -- null for other/unhashed
     status          text not null default 'ok',     -- ok | error | missing
     type_mismatch   boolean not null default false,
     error_message   text,

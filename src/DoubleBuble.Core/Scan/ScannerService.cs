@@ -6,8 +6,8 @@ using DoubleBuble.Core.Config;
 namespace DoubleBuble.Core.Scan;
 
 /// <summary>
-/// Пайплайн скана: обход корней → diff с каталогом → параллельный sha256 →
-/// batched upsert → missing → сводка. Ошибки файла не роняют скан.
+/// Scan pipeline: walk roots → diff vs catalog → parallel sha256 →
+/// batched upsert → missing → summary. A failing file never aborts the scan.
 /// </summary>
 public sealed class ScannerService
 {
@@ -116,14 +116,14 @@ public sealed class ScannerService
         FileInfo fi;
         try { fi = new FileInfo(path); }
         catch (Exception ex) { return new Result.Err(path, ex.Message); }
-        if (!fi.Exists) return null; // исчез между обходом и stat
+        if (!fi.Exists) return null; // vanished between enumeration and stat
 
         stats.Total++;
         var norm = Path.GetFullPath(path);
         var ext = fi.Extension.TrimStart('.');
         var mtime = fi.LastWriteTimeUtc.Ticks;
 
-        // инкрементальность: path+size+mtime совпали → только touch
+        // incremental: path+size+mtime unchanged → touch only, no rehash
         if (known.TryGetValue(norm, out var k)
             && k.SizeBytes == fi.Length && k.MtimeTicks == mtime && k.Status == FileStatus.Ok)
         {

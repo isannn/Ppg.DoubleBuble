@@ -65,6 +65,7 @@ specs/FR-xxx-<slug>/
   (сканер, каталог, матчеры), `src/DoubleBuble.Web` (ревью UI),
   `tools/book_preview.py` (сайдкар, вызывается Process-ом из Core)
 - Nullable reference types, `file-scoped` namespace, records для моделей
+- Комментарии в коде — на английском; консольный вывод/логи — на русском
 - Конфиг — `appsettings`/json: корни сканирования, правила, пороги —
   не в коде
 - Сайдкар-контракт: python-скрипт читает путь файла argv, отдаёт JSON
