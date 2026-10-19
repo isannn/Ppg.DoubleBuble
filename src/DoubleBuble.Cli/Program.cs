@@ -18,6 +18,7 @@ try
         ["db", "init"] => DbRun(cfg => Db.Init(cfg), "init"),
         ["db", "migrate"] => DbRun(cfg => Db.Migrate(cfg), "migrate"),
         ["db", "status"] => DbStatus(),
+        ["scan"] => Scan(),
         _ => Usage(),
     };
 }
@@ -66,6 +67,36 @@ int DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
     return 0;
 }
 
+int Scan()
+{
+    var cfg = store.Load();
+    var cs = cfg.ConnectionString ?? throw new InvalidOperationException("нет DOUBLEBUBLE__ConnectionString");
+    if (cfg.Roots.Count == 0) { Console.Error.WriteLine("нет корней — сначала roots add <path>"); return 1; }
+    var pending = Db.PendingMigrations(cs);
+    if (pending.Count > 0) { Console.Error.WriteLine("схема отстала — выполни db migrate"); return 2; }
+
+    using var cts = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    var stats = new DoubleBuble.Core.Scan.ScannerService(cfg, new PgCatalog(cs), log)
+        .RunAsync(cts.Token).GetAwaiter().GetResult();
+    sw.Stop();
+
+    Console.WriteLine($"""
+        ── итог скана ──────────────────────────
+        всего файлов : {stats.Total}
+        новых        : {stats.New}
+        изменённых   : {stats.Changed}
+        без изменений: {stats.Unchanged}
+        missing      : {stats.Missing}
+        type_mismatch: {stats.TypeMismatch}
+        ошибок       : {stats.Errors}
+        время        : {sw.Elapsed:mm\:ss}
+        """);
+    return 0;
+}
+
 int DbStatus()
 {
     var cs = store.Load().ConnectionString ?? throw new InvalidOperationException("нет DOUBLEBUBLE__ConnectionString");
@@ -86,6 +117,7 @@ int Usage()
         doublebuble — дедупликатор фото/видео/книг
           roots list | roots add <path> | roots remove <path>
           db init | db migrate | db status
+          scan — обход корней → каталог
         опции: --config <path>  (дефолт %APPDATA%\DoubleBuble\doublebuble.json)
         PG: env DOUBLEBUBLE__ConnectionString
         """);
