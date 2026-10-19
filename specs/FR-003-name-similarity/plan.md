@@ -1,6 +1,6 @@
 # FR-003 plan: Name-similarity duplicate signal
 
-Status: Draft
+Status: Approved
 Spec: [spec.md](spec.md) (Approved)
 
 ## Approach
