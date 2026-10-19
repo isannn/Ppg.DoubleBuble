@@ -9,14 +9,20 @@ public sealed class Classifier
 
     public Classifier(AppConfig cfg)
     {
-        foreach (var (type, exts) in cfg.Extensions)
-            foreach (var ext in exts)
+        foreach ((string type, List<string> exts) in cfg.Extensions)
+        {
+            foreach (string ext in exts)
+            {
                 _extToType[ext.TrimStart('.')] = type;
+            }
+        }
     }
 
     public string Classify(string path)
     {
-        var ext = Path.GetExtension(path).TrimStart('.');
-        return ext.Length > 0 && _extToType.TryGetValue(ext, out var t) ? t : "other";
+        string ext = Path.GetExtension(path).TrimStart('.');
+        return ext.Length > 0 && _extToType.TryGetValue(ext, out string? type)
+            ? type
+            : FileTypes.Other;
     }
 }

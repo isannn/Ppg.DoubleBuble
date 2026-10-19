@@ -13,20 +13,23 @@ public sealed class AppConfig
 
     /// <summary>PG connection string — from env only, never stored in json.</summary>
     public string? ConnectionString =>
-        Environment.GetEnvironmentVariable("DOUBLEBUBLE__ConnectionString");
+        Environment.GetEnvironmentVariable(ConfigKeys.ConnectionStringEnv);
 
-    public static Dictionary<string, List<string>> DefaultExtensions() => new()
+    public static Dictionary<string, List<string>> DefaultExtensions()
     {
-        ["photo"] = ["jpg", "jpeg", "png", "gif", "webp", "tiff", "tif", "heic", "heif", "bmp", "cr2", "nef", "arw", "dng"],
-        ["video"] = ["mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpg", "mpeg", "ts", "m2ts", "3gp"],
-        ["ebook"] = ["pdf", "epub", "djvu", "djv", "fb2", "mobi", "azw", "azw3", "cbr", "cbz"],
-    };
+        return new()
+        {
+            [FileTypes.Photo] = ["jpg", "jpeg", "png", "gif", "webp", "tiff", "tif", "heic", "heif", "bmp", "cr2", "nef", "arw", "dng"],
+            [FileTypes.Video] = ["mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpg", "mpeg", "ts", "m2ts", "3gp"],
+            [FileTypes.Ebook] = ["pdf", "epub", "djvu", "djv", "fb2", "mobi", "azw", "azw3", "cbr", "cbz"],
+        };
+    }
 }
 
 /// <summary>Loads/saves doublebuble.json (roots edited via JsonNode — other fields untouched).</summary>
 public sealed class AppConfigStore
 {
-    public static readonly JsonSerializerOptions JsonOpts = new()
+    private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
@@ -37,26 +40,29 @@ public sealed class AppConfigStore
 
     public AppConfigStore(string? path = null)
     {
-        ConfigPath = path ?? System.IO.Path.Combine(
+        ConfigPath = path ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "DoubleBuble", "doublebuble.json");
+            ConfigKeys.DefaultConfigDir, ConfigKeys.DefaultConfigFile);
     }
 
     public AppConfig Load()
     {
         if (!File.Exists(ConfigPath))
+        {
             return new AppConfig();
-        var node = JsonNode.Parse(File.ReadAllText(ConfigPath))!;
+        }
+
+        JsonNode node = JsonNode.Parse(File.ReadAllText(ConfigPath))!;
         return node.Deserialize<AppConfig>(JsonOpts) ?? new AppConfig();
     }
 
     public void SaveRoots(IEnumerable<string> roots)
     {
-        var node = File.Exists(ConfigPath)
+        JsonNode node = File.Exists(ConfigPath)
             ? JsonNode.Parse(File.ReadAllText(ConfigPath))!
             : new JsonObject();
-        node["roots"] = new JsonArray(roots.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray());
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ConfigPath)!);
+        node["roots"] = new JsonArray(roots.Select(root => (JsonNode)JsonValue.Create(root)!).ToArray());
+        Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
         File.WriteAllText(ConfigPath, node.ToJsonString(JsonOpts));
     }
 }
