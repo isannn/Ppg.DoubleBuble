@@ -37,6 +37,23 @@ public sealed class PgCatalog : ICatalog
     private const string LogErrorSql =
         "insert into scan_errors(scan_id, path, message) values(@scanId, @path, @message)";
 
+    private const string LoadDuplicatesSql = """
+        with g as (
+            select size_bytes, sha256
+            from files
+            where status = 'ok' and sha256 is not null
+              and (@fileType is null or file_type = @fileType)
+              and size_bytes >= @minSize
+            group by size_bytes, sha256
+            having count(*) > 1
+        )
+        select f.path, f.name, f.ext, f.file_type, f.size_bytes, f.type_mismatch, f.sha256
+        from files f
+        join g on g.size_bytes = f.size_bytes and g.sha256 = f.sha256
+        where f.status = 'ok'
+        order by f.size_bytes desc, f.path
+        """;
+
     private const string FinishScanSql = """
         update scans set finished_at=now(), status=@status,
             total_files=@Total, new_files=@New, changed_files=@Changed,
@@ -147,6 +164,30 @@ public sealed class PgCatalog : ICatalog
                 stats.TypeMismatch
             },
             cancellationToken: ct));
+    }
+
+    public async Task<List<Dedup.DupRow>> LoadDuplicatesAsync(string? fileType = null, long minSize = 0,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<DupMemberRow> rows = await conn.QueryAsync<DupMemberRow>(
+            new CommandDefinition(LoadDuplicatesSql, new { fileType, minSize }, cancellationToken: ct));
+        return rows
+            .Select(row => new Dedup.DupRow(
+                row.path, row.name, row.ext, row.file_type,
+                row.size_bytes, row.type_mismatch, row.sha256))
+            .ToList();
+    }
+
+    private sealed class DupMemberRow
+    {
+        public string path { get; set; } = string.Empty;
+        public string name { get; set; } = string.Empty;
+        public string ext { get; set; } = string.Empty;
+        public string file_type { get; set; } = string.Empty;
+        public long size_bytes { get; set; }
+        public bool type_mismatch { get; set; }
+        public byte[] sha256 { get; set; } = [];
     }
 
     private sealed class KnownRow
