@@ -1,6 +1,6 @@
 # FR-002: Exact duplicate detection
 
-Status: Draft
+Status: Approved
 
 Jira: DB-6 | Branch: `features/FR-002-exact-duplicates`
 
