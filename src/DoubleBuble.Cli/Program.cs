@@ -219,18 +219,15 @@ CliResult DedupList(string[] arguments)
         var table = new Table().Border(TableBorder.Rounded)
             .Title($"[bold]#{index}[/] {DedupService.FormatBytes(group.SizeBytes)} × {group.Count} files"
                 + $" — wasted [yellow]{DedupService.FormatBytes(group.WastedBytes)}[/]"
-                + $"  sha256 {group.Sha256Hex[..12]}…");
-        table.AddColumn("path");
-        table.AddColumn("type");
-        table.AddColumn("flags");
+                + $"  sha256 {group.Sha256Hex[..CliMarkup.HashPrefixLength]}…");
+        table.AddColumn(CliMarkup.ColPath);
+        table.AddColumn(CliMarkup.ColType);
+        table.AddColumn(CliMarkup.ColFlags);
         foreach (DupMember member in group.Members)
         {
-            string flags = member.TypeMismatch ? "[orange1]type_mismatch[/]" : string.Empty;
-            if (member.WebAsset)
-            {
-                flags += (flags.Length > 0 ? " " : "") + "[blue]web_asset[/]";
-            }
-            table.AddRow(member.Path.EscapeMarkup(), member.FileType, flags);
+            table.AddRow(member.Path.EscapeMarkup(), member.FileType, JoinFlags(
+                member.TypeMismatch ? CliMarkup.FlagMismatch : null,
+                member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
         AnsiConsole.Write(table);
     }
@@ -278,21 +275,15 @@ CliResult NamesList(string[] arguments)
         index++;
         var table = new Table().Border(TableBorder.Rounded)
             .Title($"[bold]#{index}[/] \"{group.Base.EscapeMarkup()}.{group.Ext}\" × {group.Count} files");
-        table.AddColumn("path");
-        table.AddColumn("type");
-        table.AddColumn("flags");
+        table.AddColumn(CliMarkup.ColPath);
+        table.AddColumn(CliMarkup.ColType);
+        table.AddColumn(CliMarkup.ColFlags);
         foreach (NameMember member in group.Members)
         {
-            string flags = member.ExactDup ? "[green]= exact[/]" : string.Empty;
-            if (member.TypeMismatch)
-            {
-                flags += (flags.Length > 0 ? " " : "") + "[orange1]type_mismatch[/]";
-            }
-            if (member.WebAsset)
-            {
-                flags += (flags.Length > 0 ? " " : "") + "[blue]web_asset[/]";
-            }
-            table.AddRow(member.Path.EscapeMarkup(), member.FileType, flags);
+            table.AddRow(member.Path.EscapeMarkup(), member.FileType, JoinFlags(
+                member.ExactDup ? CliMarkup.FlagExact : null,
+                member.TypeMismatch ? CliMarkup.FlagMismatch : null,
+                member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
         AnsiConsole.Write(table);
     }
@@ -363,6 +354,11 @@ static object BuildJson(DupReport report)
     };
 }
 
+static string JoinFlags(params string?[] parts)
+{
+    return string.Join(" ", parts.Where(part => !string.IsNullOrEmpty(part)));
+}
+
 static string? OptionValue(string[] arguments, string name)
 {
     int index = Array.IndexOf(arguments, name);
@@ -431,4 +427,16 @@ static class ExitCodes
     public const int Ok = 0;
     public const int UsageError = 1;
     public const int Failure = 2;
+}
+
+/// <summary>Spectre markup fragments: member flag tags, table columns, hash prefix width.</summary>
+static class CliMarkup
+{
+    public const string FlagMismatch = "[orange1]type_mismatch[/]";
+    public const string FlagWebAsset = "[blue]web_asset[/]";
+    public const string FlagExact = "[green]= exact[/]";
+    public const string ColPath = "path";
+    public const string ColType = "type";
+    public const string ColFlags = "flags";
+    public const int HashPrefixLength = 12;
 }
