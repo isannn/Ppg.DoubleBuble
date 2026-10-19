@@ -3,7 +3,7 @@ using DoubleBuble.Core.Config;
 
 namespace DoubleBuble.Core.Scan;
 
-/// <summary>Рекурсивный обход корней с исключениями; ошибки доступа — в выдачу как Err.</summary>
+/// <summary>Recursive root walk with exclusions; access errors surface as Err items.</summary>
 public sealed class FileEnumerator
 {
     public sealed record Item(string? Path, string Root, string? Error);
@@ -20,7 +20,7 @@ public sealed class FileEnumerator
     private bool Excluded(string pathOrName) =>
         _exclusions.Any(rx => rx.IsMatch(pathOrName) || rx.IsMatch(Path.GetFileName(pathOrName)));
 
-    /// <summary>Ленивая выдача файлов и ошибок обхода (Item.Path null = ошибка на Error пути).</summary>
+    /// <summary>Lazy stream of files and walk errors (Item.Path null → Error carries the message).</summary>
     public IEnumerable<Item> Enumerate(string root, CancellationToken ct = default)
     {
         var dirs = new Stack<string>();
@@ -29,7 +29,7 @@ public sealed class FileEnumerator
         {
             RecurseSubdirectories = false,
             IgnoreInaccessible = false,
-            AttributesToSkip = FileAttributes.ReparsePoint, // junction/symlink — не ходим, защита от петель
+            AttributesToSkip = FileAttributes.ReparsePoint, // don't follow junctions/symlinks — loop guard
         };
 
         while (dirs.Count > 0)

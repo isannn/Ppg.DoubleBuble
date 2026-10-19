@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 namespace DoubleBuble.Core.Scan;
 
-/// <summary>Стриминговый SHA-256 — файл не грузится в память.</summary>
+/// <summary>Streaming SHA-256 — the file is never loaded into memory whole.</summary>
 public static class Hasher
 {
     public static async Task<byte[]> Sha256Async(string path, CancellationToken ct = default)

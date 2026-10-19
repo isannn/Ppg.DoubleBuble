@@ -2,7 +2,7 @@ using DoubleBuble.Core.Config;
 
 namespace DoubleBuble.Core.Scan;
 
-/// <summary>Классификация файла по расширению: photo | video | ebook | other.</summary>
+/// <summary>File classification by extension: photo | video | ebook | other.</summary>
 public sealed class Classifier
 {
     private readonly Dictionary<string, string> _extToType = new(StringComparer.OrdinalIgnoreCase);

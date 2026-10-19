@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace DoubleBuble.Core.Catalog;
 
-/// <summary>PostgreSQL-каталог на Dapper.</summary>
+/// <summary>PostgreSQL catalog via Dapper.</summary>
 public sealed class PgCatalog : ICatalog
 {
     private const int BatchSize = 500;

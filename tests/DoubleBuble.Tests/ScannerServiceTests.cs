@@ -72,7 +72,7 @@ public class ScannerServiceTests
             Assert.That(s.New, Is.EqualTo(4));
             Assert.That(cat.Files.Count, Is.EqualTo(4));
             Assert.That(cat.Files.Values.Count(f => f.FileType == "ebook"), Is.EqualTo(2));
-            Assert.That(cat.Files.Values.First(f => f.Name == "n.txt").Sha256, Is.Null); // other — без хэша
+            Assert.That(cat.Files.Values.First(f => f.Name == "n.txt").Sha256, Is.Null); // other — no hash
             Assert.That(cat.Files.Values.First(f => f.Name == "p.jpg").Sha256, Is.Not.Null);
         });
     }
@@ -113,7 +113,7 @@ public class ScannerServiceTests
         await svc.RunAsync();
         var f = cat.Files.Values.Single();
         Assert.That(f.TypeMismatch, Is.True);
-        Assert.That(f.Sha256, Is.Not.Null); // хэш всё равно посчитан
+        Assert.That(f.Sha256, Is.Not.Null); // hash still computed
     }
 
     [Test]

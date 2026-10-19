@@ -4,17 +4,17 @@ using Npgsql;
 
 namespace DoubleBuble.Core.Catalog;
 
-/// <summary>Миграции схемы через DbUp; журнал — таблица schemaversions.</summary>
+/// <summary>Schema migrations via DbUp; journal table: schemaversions.</summary>
 public static class Db
 {
-    /// <summary>Создать БД если нет (коннект к системной базе postgres) и накатить миграции.</summary>
+    /// <summary>Create DB if missing (via postgres maintenance db) and apply migrations.</summary>
     public static DatabaseUpgradeResult Init(string connectionString)
     {
         EnsureDatabaseExists(connectionString);
         return Migrate(connectionString);
     }
 
-    /// <summary>Накатить недостающие миграции на существующую БД.</summary>
+    /// <summary>Apply pending migrations to an existing DB.</summary>
     public static DatabaseUpgradeResult Migrate(string connectionString)
     {
         var upgrader = DeployChanges.To
@@ -25,7 +25,7 @@ public static class Db
         return upgrader.PerformUpgrade();
     }
 
-    /// <summary>Неприменённые миграции — scan проверяет, что схема актуальна.</summary>
+    /// <summary>Unapplied migrations — scan checks the schema is current.</summary>
     public static IReadOnlyList<string> PendingMigrations(string connectionString)
     {
         var upgrader = DeployChanges.To
@@ -38,7 +38,7 @@ public static class Db
     private static void EnsureDatabaseExists(string connectionString)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
-        var dbName = builder.Database ?? throw new ArgumentException("connection string без Database");
+        var dbName = builder.Database ?? throw new ArgumentException("connection string has no Database");
         builder.Database = "postgres";
 
         using var conn = new NpgsqlConnection(builder.ConnectionString);

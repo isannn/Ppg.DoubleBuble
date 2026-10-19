@@ -3,14 +3,14 @@ using System.Text;
 namespace DoubleBuble.Core.Scan;
 
 /// <summary>
-/// Проверка файла по magic bytes: соответствует ли содержимое расширению.
-/// Возвращает null для типов без надёжной сигнатуры (raw, zip-контейнеры и пр.).
+/// Verifies a file by magic bytes: does the content match the extension.
+/// Returns null for types without a reliable signature (raw, generic zip containers, etc.).
 /// </summary>
 public static class SignatureVerifier
 {
     private const int HeadSize = 512;
 
-    // ext → проверка по заголовку файла
+    // ext → check against the file header
     private static readonly Dictionary<string, Func<byte[], bool>> Checks = new(StringComparer.OrdinalIgnoreCase)
     {
         ["pdf"] = h => StartsWith(h, "%PDF-"),
@@ -37,7 +37,7 @@ public static class SignatureVerifier
         ["cr2"] = h => StartsWith(h, [0x49, 0x49, 0x2A, 0x00]) && At(h, 8, "CR\x02"),
     };
 
-    /// <summary>null — сигнатуры нет (проверка пропущена); true/false — соответствует/нет.</summary>
+    /// <summary>null — no signature defined (check skipped); true/false — matches/mismatch.</summary>
     public static bool? Verify(string path, string ext)
     {
         if (!Checks.TryGetValue(ext.TrimStart('.'), out var check))
@@ -85,7 +85,7 @@ public static class SignatureVerifier
     private static bool IsDjvu(byte[] h) =>
         StartsWith(h, "AT&TFORM") && (At(h, 12, "DJVU") || At(h, 12, "DJVM") || At(h, 12, "DJVI") || At(h, 12, "THUM"));
 
-    /// <summary>epub = zip, первый entry "mimetype" с содержимым application/epub+zip.</summary>
+    /// <summary>epub = zip whose first entry "mimetype" contains application/epub+zip.</summary>
     private static bool IsEpub(byte[] h)
     {
         if (!StartsWith(h, "PK\x03\x04") || h.Length < 30) return false;
