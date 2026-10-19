@@ -59,16 +59,16 @@ hardlink action itself stays in FR-009.
 
 ## Acceptance criteria
 
-- [ ] AC-1: `site/page.html` + `site/page_files/jquery.js` scanned →
+- [x] AC-1: `site/page.html` + `site/page_files/jquery.js` scanned →
       `jquery.js` has `is_web_asset=true`, `page.html` does not.
-- [ ] AC-2: `stuff_files/img.png` with NO sibling `stuff.htm/.html` →
+- [x] AC-2: `stuff_files/img.png` with NO sibling `stuff.htm/.html` →
       not flagged.
-- [ ] AC-3: Scan summary shows the `web_assets` counter; flag persists
+- [x] AC-3: Scan summary shows the `web_assets` counter; flag persists
       across incremental scans without recompute errors.
-- [ ] AC-4: `dedup list` shows `web_asset` flag on flagged members;
+- [x] AC-4: `dedup list` shows `web_asset` flag on flagged members;
       `--json` emits `web_asset` on members.
-- [ ] AC-5: `webAssets: false` config → nothing flagged.
-- [ ] AC-6: `dotnet test` green with scanner e2e covering AC-1/2/3/5.
+- [x] AC-5: `webAssets: false` config → nothing flagged.
+- [x] AC-6: `dotnet test` green with scanner e2e covering AC-1/2/3/5.
 
 ## Out of scope
 
