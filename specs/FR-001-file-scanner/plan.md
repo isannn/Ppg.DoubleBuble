@@ -13,8 +13,15 @@
 env имеет приоритет). Команды `roots` правят json через `JsonNode` —
 остальные поля не трогают; `doublebuble.local.json` в .gitignore.
 
-**Схема БД** — `db/schema.sql`, идемпотентный (`if not exists`),
-накатывается командой `doublebuble db init`:
+**Схема БД** — миграции через **DbUp** (`dbup-postgresql`):
+версионные скрипты `db/migrations/0001_init.sql`, `0002_*.sql`… —
+embedded resources; журнал применённых — таблица `schemaversions`,
+DbUp гоняет только недостающие, каждый скрипт в транзакции.
+Команды: `db migrate` (накатить недостающие) — `db init` для новой
+базы = создать БД + прогнать все миграции; `scan` при старте
+проверяет версию и просит `db migrate`, если схема отстала.
+Монолитного schema.sql нет — схема = цепочка миграций; `0001_init.sql`
+создаёт:
 
 ```sql
 scans(id pk, started_at, finished_at, status running|ok|aborted,
@@ -70,13 +77,13 @@ mismatch → `type_mismatch=true`, `status=ok`, sha256 считается.
 - `DoubleBuble.sln`, `src/DoubleBuble.Cli/{Program.cs}`, `src/DoubleBuble.Core/**` — создаются
 - `Core/Config/AppConfig.cs`, `Core/Catalog/{Db,FileRepository,ScanRepository,ICatalog}.cs`,
   `Core/Scan/{FileEnumerator,Classifier,SignatureVerifier,Hasher,ScannerService}.cs` — новые
-- `db/schema.sql`, `tests/DoubleBuble.Tests/**` — новые
+- `db/migrations/0001_init.sql`, `tests/DoubleBuble.Tests/**` — новые
 - `.gitignore` — `doublebuble.local.json`, `_fixtures/`
 - `README.md` — команды build/run/scan
 
 ## Зависимости
 
-NuGet (все давно стабильные): `Npgsql`, `Dapper`,
+NuGet (все давно стабильные): `Npgsql`, `Dapper`, `dbup-postgresql`,
 `Microsoft.Extensions.{Hosting,Configuration.Json,Logging.Console}`,
 `System.CommandLine` (beta5), `NUnit`+adapter+`Microsoft.NET.Test.Sdk`.
 Инфраструктура: БД `db_doublebuble` на postgres-central-srv — создана.
@@ -95,7 +102,7 @@ NuGet (все давно стабильные): `Npgsql`, `Dapper`,
 
 ## Декомпозиция (превью tasks.md)
 
-1. task-1: sln + проекты + конфиг + `roots` + `db init` + schema.sql
+1. task-1: sln + проекты + конфиг + `roots` + `db init/migrate` + 0001_init.sql
 2. task-2: classifier + signature verifier + unit-тесты
 3. task-3: pipeline скана + инкрементальность + ошибки + сводка
 4. task-4: nunit-прогон на синтетическом корпусе + README
