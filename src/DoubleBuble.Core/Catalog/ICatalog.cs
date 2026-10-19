@@ -1,0 +1,30 @@
+namespace DoubleBuble.Core.Catalog;
+
+public enum FileStatus { Ok, Error, Missing }
+
+public sealed record FileRecord(
+    string Path, string Root, string Name, string Ext, string FileType,
+    long SizeBytes, long MtimeTicks, byte[]? Sha256,
+    FileStatus Status, bool TypeMismatch, string? ErrorMessage);
+
+/// <summary>Known catalog entry for diff: size+mtime+sha256.</summary>
+public sealed record KnownFile(long SizeBytes, long MtimeTicks, byte[]? Sha256, FileStatus Status);
+
+public sealed record ScanStats(
+    long Total = 0, long New = 0, long Changed = 0, long Unchanged = 0,
+    long Missing = 0, long Errors = 0, long TypeMismatch = 0);
+
+/// <summary>Catalog abstraction — PgCatalog (Dapper) and an in-memory fake for tests.</summary>
+public interface ICatalog
+{
+    Task<long> BeginScanAsync(CancellationToken ct = default);
+    /// <summary>Known files under current roots (path → record).</summary>
+    Task<Dictionary<string, KnownFile>> LoadKnownAsync(IReadOnlyList<string> roots, CancellationToken ct = default);
+    Task UpsertAsync(IReadOnlyList<FileRecord> files, long scanId, CancellationToken ct = default);
+    /// <summary>Unchanged files: just bump last_seen_scan.</summary>
+    Task TouchAsync(IReadOnlyList<string> paths, long scanId, CancellationToken ct = default);
+    /// <summary>Files under current roots not seen in this scan → missing.</summary>
+    Task<long> MarkMissingAsync(IReadOnlyList<string> roots, long scanId, CancellationToken ct = default);
+    Task LogErrorAsync(long scanId, string path, string message, CancellationToken ct = default);
+    Task FinishScanAsync(long scanId, ScanStats stats, string status, CancellationToken ct = default);
+}
