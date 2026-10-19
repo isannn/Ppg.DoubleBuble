@@ -95,8 +95,9 @@ specs/FR-xxx-<slug>/
 ## Jira
 
 - Feature = story `DB-N`, task = subtask. The agent moves cards along
-  the board with the work: feature start → In Progress, feature merged
-  to dev (by the user) → Done.
+  the board with the work: spec writing starts → Selected for
+  Development; first `tasks/*` branch created / code work begins →
+  In Progress; feature merged to dev (by the user) → Done.
 - Cards get links attached: remote link per feature/task MR + a comment
   when a change partially covers another card.
 
