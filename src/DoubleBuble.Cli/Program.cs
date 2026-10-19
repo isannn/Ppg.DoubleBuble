@@ -1,22 +1,26 @@
-﻿using DoubleBuble.Core.Catalog;
+﻿using DoubleBuble.Core;
+using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Config;
+using DoubleBuble.Core.Scan;
 using Microsoft.Extensions.Logging;
+using Spectre.Console;
 
-var configPath = OptValue(args, "--config");
-var cmd = args.Where((a, i) => a != "--config" && (i == 0 || args[i - 1] != "--config")).ToArray();
+string? configPath = OptionValue(args, ConfigKeys.ConfigOptionName);
+string[] command = args.Where((arg, i) => arg != ConfigKeys.ConfigOptionName
+    && (i == 0 || args[i - 1] != ConfigKeys.ConfigOptionName)).ToArray();
 var store = new AppConfigStore(configPath);
-using var loggerFactory = LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true));
+using var loggerFactory = LoggerFactory.Create(builder => builder.AddSimpleConsole(options => options.SingleLine = true));
 var log = loggerFactory.CreateLogger("doublebuble");
 
 try
 {
-    return cmd switch
+    return command switch
     {
         ["roots", "list"] => RootsList(store),
-        ["roots", "add", var p] => RootsAdd(store, p),
-        ["roots", "remove", var p] => RootsRemove(store, p),
-        ["db", "init"] => DbRun(cfg => Db.Init(cfg), "init"),
-        ["db", "migrate"] => DbRun(cfg => Db.Migrate(cfg), "migrate"),
+        ["roots", "add", var path] => RootsAdd(store, path),
+        ["roots", "remove", var path] => RootsRemove(store, path),
+        ["db", "init"] => DbRun(connectionString => Db.Init(connectionString), "init"),
+        ["db", "migrate"] => DbRun(connectionString => Db.Migrate(connectionString), "migrate"),
         ["db", "status"] => DbStatus(),
         ["scan"] => Scan(),
         _ => Usage(),
@@ -25,101 +29,153 @@ try
 catch (Exception ex)
 {
     log.LogError(ex, "command failed");
+    AnsiConsole.MarkupLine($"[red]error:[/] {ex.Message.EscapeMarkup()}");
     return 2;
 }
 
-int RootsList(AppConfigStore s)
+int RootsList(AppConfigStore configStore)
 {
-    var roots = s.Load().Roots;
-    if (roots.Count == 0) { Console.WriteLine("(empty)"); return 0; }
-    foreach (var r in roots) Console.WriteLine(r);
+    List<string> roots = configStore.Load().Roots;
+    if (roots.Count == 0)
+    {
+        AnsiConsole.MarkupLine("[grey](empty)[/]");
+        return 0;
+    }
+
+    foreach (string root in roots)
+    {
+        AnsiConsole.MarkupLine($"[green]{root.EscapeMarkup()}[/]");
+    }
     return 0;
 }
 
-int RootsAdd(AppConfigStore s, string path)
+int RootsAdd(AppConfigStore configStore, string path)
 {
-    var full = Path.GetFullPath(path).TrimEnd('\\', '/');
-    if (!Directory.Exists(full)) { Console.Error.WriteLine($"no such directory: {full}"); return 1; }
-    var cfg = s.Load();
-    if (cfg.Roots.Contains(full, StringComparer.OrdinalIgnoreCase)) { Console.WriteLine($"already in the list: {full}"); return 0; }
-    cfg.Roots.Add(full);
-    s.SaveRoots(cfg.Roots);
-    Console.WriteLine($"added: {full}");
+    string fullPath = Path.GetFullPath(path).TrimEnd('\\', '/');
+    if (!Directory.Exists(fullPath))
+    {
+        AnsiConsole.MarkupLine($"[red]no such directory:[/] {fullPath.EscapeMarkup()}");
+        return 1;
+    }
+
+    AppConfig cfg = configStore.Load();
+    if (cfg.Roots.Contains(fullPath, StringComparer.OrdinalIgnoreCase))
+    {
+        AnsiConsole.MarkupLine($"[yellow]already in the list:[/] {fullPath.EscapeMarkup()}");
+        return 0;
+    }
+
+    cfg.Roots.Add(fullPath);
+    configStore.SaveRoots(cfg.Roots);
+    AnsiConsole.MarkupLine($"[green]added:[/] {fullPath.EscapeMarkup()}");
     return 0;
 }
 
-int RootsRemove(AppConfigStore s, string path)
+int RootsRemove(AppConfigStore configStore, string path)
 {
-    var cfg = s.Load();
-    var removed = cfg.Roots.RemoveAll(r => string.Equals(r, Path.GetFullPath(path).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase));
-    if (removed == 0) { Console.WriteLine("not found"); return 1; }
-    s.SaveRoots(cfg.Roots);
-    Console.WriteLine("removed");
+    AppConfig cfg = configStore.Load();
+    string fullPath = Path.GetFullPath(path).TrimEnd('\\', '/');
+    int removed = cfg.Roots.RemoveAll(root => string.Equals(root, fullPath, StringComparison.OrdinalIgnoreCase));
+    if (removed == 0)
+    {
+        AnsiConsole.MarkupLine("[yellow]not found[/]");
+        return 1;
+    }
+
+    configStore.SaveRoots(cfg.Roots);
+    AnsiConsole.MarkupLine("[green]removed[/]");
     return 0;
 }
 
 int DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
 {
-    var cs = store.Load().ConnectionString ?? throw new InvalidOperationException("DOUBLEBUBLE__ConnectionString is not set");
-    var res = run(cs);
-    if (!res.Successful) { Console.Error.WriteLine(res.Error.Message); return 2; }
-    Console.WriteLine($"db {what}: ok");
-    return 0;
-}
+    string connStr = store.Load().ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    DbUp.Engine.DatabaseUpgradeResult result = run(connStr);
+    if (!result.Successful)
+    {
+        AnsiConsole.MarkupLine($"[red]{result.Error.Message.EscapeMarkup()}[/]");
+        return 2;
+    }
 
-int Scan()
-{
-    var cfg = store.Load();
-    var cs = cfg.ConnectionString ?? throw new InvalidOperationException("DOUBLEBUBLE__ConnectionString is not set");
-    if (cfg.Roots.Count == 0) { Console.Error.WriteLine("no roots configured — run roots add <path> first"); return 1; }
-    var pending = Db.PendingMigrations(cs);
-    if (pending.Count > 0) { Console.Error.WriteLine("schema is behind — run db migrate"); return 2; }
-
-    using var cts = new CancellationTokenSource();
-    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-
-    var sw = System.Diagnostics.Stopwatch.StartNew();
-    var stats = new DoubleBuble.Core.Scan.ScannerService(cfg, new PgCatalog(cs), log)
-        .RunAsync(cts.Token).GetAwaiter().GetResult();
-    sw.Stop();
-
-    Console.WriteLine($"""
-        ── scan summary ─────────────────────────
-        total files  : {stats.Total}
-        new          : {stats.New}
-        changed      : {stats.Changed}
-        unchanged    : {stats.Unchanged}
-        missing      : {stats.Missing}
-        type_mismatch: {stats.TypeMismatch}
-        errors       : {stats.Errors}
-        elapsed      : {sw.Elapsed:mm\:ss}
-        """);
+    AnsiConsole.MarkupLine($"[green]db {what}: ok[/]");
     return 0;
 }
 
 int DbStatus()
 {
-    var cs = store.Load().ConnectionString ?? throw new InvalidOperationException("DOUBLEBUBLE__ConnectionString is not set");
-    var pending = Db.PendingMigrations(cs);
-    Console.WriteLine(pending.Count == 0 ? "schema is up to date" : $"pending migrations:\n{string.Join("\n", pending)}");
-    return pending.Count == 0 ? 0 : 1;
+    string connStr = store.Load().ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    IReadOnlyList<string> pending = Db.PendingMigrations(connStr);
+    if (pending.Count == 0)
+    {
+        AnsiConsole.MarkupLine("[green]schema is up to date[/]");
+        return 0;
+    }
+
+    AnsiConsole.MarkupLine("[yellow]pending migrations:[/]");
+    foreach (string script in pending)
+    {
+        AnsiConsole.MarkupLine($"  {script.EscapeMarkup()}");
+    }
+    return 1;
 }
 
-static string? OptValue(string[] a, string name)
+int Scan()
 {
-    var i = Array.IndexOf(a, name);
-    return i >= 0 && i + 1 < a.Length ? a[i + 1] : null;
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (cfg.Roots.Count == 0)
+    {
+        AnsiConsole.MarkupLine("[red]no roots configured — run roots add <path> first[/]");
+        return 1;
+    }
+
+    if (Db.PendingMigrations(connStr).Count > 0)
+    {
+        AnsiConsole.MarkupLine("[yellow]schema is behind — run db migrate[/]");
+        return 2;
+    }
+
+    using var cts = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+
+    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+    ScanStats stats = new ScannerService(cfg, new PgCatalog(connStr), log)
+        .RunAsync(cts.Token).GetAwaiter().GetResult();
+    stopwatch.Stop();
+
+    var table = new Table().Border(TableBorder.Rounded).Title("[bold]scan summary[/]");
+    table.AddColumn("metric");
+    table.AddColumn("count");
+    table.AddRow("total files", stats.Total.ToString());
+    table.AddRow("new", $"[green]{stats.New}[/]");
+    table.AddRow("changed", $"[yellow]{stats.Changed}[/]");
+    table.AddRow("unchanged", stats.Unchanged.ToString());
+    table.AddRow("missing", $"[grey]{stats.Missing}[/]");
+    table.AddRow("type_mismatch", stats.TypeMismatch > 0 ? $"[orange1]{stats.TypeMismatch}[/]" : "0");
+    table.AddRow("errors", stats.Errors > 0 ? $"[red]{stats.Errors}[/]" : "0");
+    table.AddRow("elapsed", stopwatch.Elapsed.ToString(@"mm\:ss"));
+    AnsiConsole.Write(table);
+    return 0;
+}
+
+static string? OptionValue(string[] arguments, string name)
+{
+    int index = Array.IndexOf(arguments, name);
+    return index >= 0 && index + 1 < arguments.Length ? arguments[index + 1] : null;
 }
 
 int Usage()
 {
-    Console.WriteLine("""
-        doublebuble — photo/video/e-book deduplicator
+    AnsiConsole.MarkupLine("""
+        [bold]doublebuble[/] — photo/video/e-book deduplicator
           roots list | roots add <path> | roots remove <path>
           db init | db migrate | db status
           scan — walk roots into the catalog
         options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
         PG: env DOUBLEBUBLE__ConnectionString
         """);
-    return cmd.Length == 0 ? 0 : 1;
+    return command.Length == 0 ? 0 : 1;
 }

@@ -10,11 +10,13 @@ public sealed class FileEnumerator
 
     private readonly IReadOnlyList<Regex> _exclusions;
 
-    public FileEnumerator(AppConfig cfg) =>
+    public FileEnumerator(AppConfig cfg)
+    {
         _exclusions = cfg.Exclusions.Select(Wildcard).ToList();
+    }
 
-    private static Regex Wildcard(string p) => new(
-        "^" + Regex.Escape(p).Replace("\\*", ".*").Replace("\\?", ".") + "$",
+    private static Regex Wildcard(string pattern) => new(
+        "^" + Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private bool Excluded(string pathOrName) =>
@@ -25,7 +27,7 @@ public sealed class FileEnumerator
     {
         var dirs = new Stack<string>();
         dirs.Push(root);
-        var opts = new EnumerationOptions
+        var options = new EnumerationOptions
         {
             RecurseSubdirectories = false,
             IgnoreInaccessible = false,
@@ -35,31 +37,45 @@ public sealed class FileEnumerator
         while (dirs.Count > 0)
         {
             ct.ThrowIfCancellationRequested();
-            var dir = dirs.Pop();
-            List<string> files; List<string> subdirs;
+            string dir = dirs.Pop();
+
+            List<string> files;
+            List<string> subdirs;
             string? enumError = null;
             try
             {
-                files = Directory.EnumerateFiles(dir, "*", opts).ToList();
-                subdirs = Directory.EnumerateDirectories(dir, "*", opts).ToList();
+                files = Directory.EnumerateFiles(dir, "*", options).ToList();
+                subdirs = Directory.EnumerateDirectories(dir, "*", options).ToList();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                files = []; subdirs = [];
+                files = [];
+                subdirs = [];
                 enumError = $"{dir}: {ex.Message}";
             }
+
             if (enumError is not null)
             {
                 yield return new Item(null, root, enumError);
                 continue;
             }
-            foreach (var f in files)
+
+            foreach (string file in files)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!Excluded(f)) yield return new Item(f, root, null);
+                if (!Excluded(file))
+                {
+                    yield return new Item(file, root, null);
+                }
             }
-            foreach (var d in subdirs)
-                if (!Excluded(d)) dirs.Push(d);
+
+            foreach (string subdir in subdirs)
+            {
+                if (!Excluded(subdir))
+                {
+                    dirs.Push(subdir);
+                }
+            }
         }
     }
 }

@@ -69,6 +69,10 @@ specs/FR-xxx-<slug>/
 - Nullable reference types, `file-scoped` namespaces, records for models
 - Code comments, docs (spec/plan/tasks, README, features index) and
   console output/log messages — all in English
+- Style is enforced by `.editorconfig`: Allman braces (opening brace on a
+  new line everywhere), braces required for every `if`/`else`/loop body,
+  no single-letter/unreadable names, literals → named constants; console
+  output via Spectre.Console (colored by severity)
 - Config — `doublebuble.json`: scan roots, rules, thresholds —
   not in code; secrets via env only
 - Sidecar contract: python script takes a file path via argv, returns

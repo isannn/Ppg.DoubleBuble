@@ -12,6 +12,7 @@ namespace DoubleBuble.Core.Scan;
 public sealed class ScannerService
 {
     private const int FlushThreshold = 500;
+    private const int ChannelCapacity = 10_000;
 
     private readonly AppConfig _cfg;
     private readonly ICatalog _catalog;
@@ -28,141 +29,196 @@ public sealed class ScannerService
 
     private abstract record Result
     {
-        public sealed record Rec(FileRecord File) : Result;
+        public sealed record Upsert(FileRecord File) : Result;
         public sealed record Touch(string Path) : Result;
-        public sealed record Err(string Path, string Message) : Result;
+        public sealed record Error(string Path, string Message) : Result;
     }
 
     public async Task<ScanStats> RunAsync(CancellationToken ct = default)
     {
-        var scanId = await _catalog.BeginScanAsync(ct);
+        long scanId = await _catalog.BeginScanAsync(ct);
         var stats = new MutableStats();
-        var chan = Channel.CreateBounded<Result>(new BoundedChannelOptions(10_000) { SingleReader = true });
+        var channel = Channel.CreateBounded<Result>(
+            new BoundedChannelOptions(ChannelCapacity) { SingleReader = true });
         var aborted = false;
 
         var writer = Task.Run(async () =>
         {
             var upserts = new List<FileRecord>();
             var touches = new List<string>();
-            await foreach (var r in chan.Reader.ReadAllAsync(CancellationToken.None))
+            await foreach (Result result in channel.Reader.ReadAllAsync(CancellationToken.None))
             {
-                switch (r)
+                switch (result)
                 {
-                    case Result.Rec x: upserts.Add(x.File); break;
-                    case Result.Touch x: touches.Add(x.Path); break;
-                    case Result.Err x: await _catalog.LogErrorAsync(scanId, x.Path, x.Message); break;
+                    case Result.Upsert upsert:
+                        upserts.Add(upsert.File);
+                        break;
+                    case Result.Touch touch:
+                        touches.Add(touch.Path);
+                        break;
+                    case Result.Error error:
+                        await _catalog.LogErrorAsync(scanId, error.Path, error.Message);
+                        break;
                 }
+
                 if (upserts.Count >= FlushThreshold)
-                { await _catalog.UpsertAsync(upserts, scanId); upserts.Clear(); }
+                {
+                    await _catalog.UpsertAsync(upserts, scanId);
+                    upserts.Clear();
+                }
                 if (touches.Count >= FlushThreshold)
-                { await _catalog.TouchAsync(touches, scanId); touches.Clear(); }
+                {
+                    await _catalog.TouchAsync(touches, scanId);
+                    touches.Clear();
+                }
             }
-            if (upserts.Count > 0) await _catalog.UpsertAsync(upserts, scanId);
-            if (touches.Count > 0) await _catalog.TouchAsync(touches, scanId);
+
+            if (upserts.Count > 0)
+            {
+                await _catalog.UpsertAsync(upserts, scanId);
+            }
+            if (touches.Count > 0)
+            {
+                await _catalog.TouchAsync(touches, scanId);
+            }
         });
 
         try
         {
-            var known = await _catalog.LoadKnownAsync(_cfg.Roots, ct);
+            Dictionary<string, KnownFile> known = await _catalog.LoadKnownAsync(_cfg.Roots, ct);
 
-            foreach (var root in _cfg.Roots)
+            foreach (string root in _cfg.Roots)
             {
                 ct.ThrowIfCancellationRequested();
-                var normRoot = Path.GetFullPath(root).TrimEnd('\\', '/');
-                if (!Directory.Exists(normRoot))
+                string normalizedRoot = Path.GetFullPath(root).TrimEnd('\\', '/');
+                if (!Directory.Exists(normalizedRoot))
                 {
-                    _log.LogWarning("inaccessible root: {root}", normRoot);
-                    await chan.Writer.WriteAsync(new Result.Err(normRoot, "root inaccessible"), ct);
+                    _log.LogWarning("inaccessible root: {root}", normalizedRoot);
+                    await channel.Writer.WriteAsync(new Result.Error(normalizedRoot, "root inaccessible"), ct);
                     stats.Errors++;
                     continue;
                 }
 
-                var items = new FileEnumerator(_cfg).Enumerate(normRoot, ct);
+                IEnumerable<FileEnumerator.Item> items = new FileEnumerator(_cfg).Enumerate(normalizedRoot, ct);
                 await Parallel.ForEachAsync(items,
                     new ParallelOptions { MaxDegreeOfParallelism = _cfg.Parallelism, CancellationToken = ct },
                     async (item, token) =>
                     {
-                        var res = await ProcessFile(item, normRoot, known, stats, token);
-                        if (res is not null) await chan.Writer.WriteAsync(res, token);
+                        Result? result = await ProcessFile(item, normalizedRoot, known, stats, token);
+                        if (result is not null)
+                        {
+                            await channel.Writer.WriteAsync(result, token);
+                        }
                     });
             }
-            chan.Writer.Complete();
+            channel.Writer.Complete();
         }
         catch (OperationCanceledException)
         {
             aborted = true;
-            chan.Writer.Complete();
+            channel.Writer.Complete();
             _log.LogWarning("scan aborted (Ctrl+C)");
         }
 
         await writer;
         stats.Missing = aborted ? 0 : await _catalog.MarkMissingAsync(_cfg.Roots, scanId);
-        var s = stats.Snapshot();
-        await _catalog.FinishScanAsync(scanId, s, aborted ? "aborted" : "ok", CancellationToken.None);
-        return s;
+        ScanStats snapshot = stats.Snapshot();
+        await _catalog.FinishScanAsync(scanId, snapshot,
+            aborted ? ScanStatuses.Aborted : ScanStatuses.Ok, CancellationToken.None);
+        return snapshot;
     }
 
     private async Task<Result?> ProcessFile(
-        FileEnumerator.Item item, string root,
-        Dictionary<string, KnownFile> known, MutableStats stats, CancellationToken ct)
+        FileEnumerator.Item item,
+        string root,
+        Dictionary<string, KnownFile> known,
+        MutableStats stats,
+        CancellationToken ct)
     {
         if (item.Path is null)
         {
             _log.LogWarning("walk error: {err}", item.Error);
-            return new Result.Err(root, item.Error ?? "?");
+            return new Result.Error(root, item.Error ?? "unknown");
         }
 
-        var path = item.Path;
-        FileInfo fi;
-        try { fi = new FileInfo(path); }
-        catch (Exception ex) { return new Result.Err(path, ex.Message); }
-        if (!fi.Exists) return null; // vanished between enumeration and stat
+        FileInfo fileInfo;
+        try
+        {
+            fileInfo = new FileInfo(item.Path);
+        }
+        catch (Exception ex)
+        {
+            return new Result.Error(item.Path, ex.Message);
+        }
+        if (!fileInfo.Exists)
+        {
+            return null; // vanished between enumeration and stat
+        }
 
         stats.Total++;
-        var norm = Path.GetFullPath(path);
-        var ext = fi.Extension.TrimStart('.');
-        var mtime = fi.LastWriteTimeUtc.Ticks;
+        string path = Path.GetFullPath(item.Path);
+        string ext = fileInfo.Extension.TrimStart('.');
+        long mtimeTicks = fileInfo.LastWriteTimeUtc.Ticks;
 
         // incremental: path+size+mtime unchanged → touch only, no rehash
-        if (known.TryGetValue(norm, out var k)
-            && k.SizeBytes == fi.Length && k.MtimeTicks == mtime && k.Status == FileStatus.Ok)
+        if (known.TryGetValue(path, out KnownFile? knownFile)
+            && knownFile.SizeBytes == fileInfo.Length
+            && knownFile.MtimeTicks == mtimeTicks
+            && knownFile.Status == FileStatus.Ok)
         {
             stats.Unchanged++;
-            return new Result.Touch(norm);
+            return new Result.Touch(path);
         }
 
-        var type = _classifier.Classify(norm);
-        var needHash = type != "other" || _cfg.HashOther;
+        string fileType = _classifier.Classify(path);
+        bool needsHash = fileType != FileTypes.Other || _cfg.HashOther;
 
-        byte[]? sha = null;
+        byte[]? sha256 = null;
         var mismatch = false;
         try
         {
-            if (SignatureVerifier.Verify(norm, ext) is false)
+            if (SignatureVerifier.Verify(path, ext) is false)
             {
                 mismatch = true;
                 stats.TypeMismatch++;
-                _log.LogWarning("type_mismatch: {path}", norm);
+                _log.LogWarning("type_mismatch: {path}", path);
             }
-            if (needHash)
-                sha = await Hasher.Sha256Async(norm, ct);
+            if (needsHash)
+            {
+                sha256 = await Hasher.Sha256Async(path, ct);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             stats.Errors++;
-            _log.LogWarning("file error {path}: {msg}", norm, ex.Message);
-            return new Result.Rec(new FileRecord(norm, root, fi.Name, ext, type, fi.Length,
-                mtime, null, FileStatus.Error, false, ex.Message));
+            _log.LogWarning("file error {path}: {msg}", path, ex.Message);
+            return new Result.Upsert(new FileRecord(path, root, fileInfo.Name, ext, fileType,
+                fileInfo.Length, mtimeTicks, null, FileStatus.Error, false, ex.Message));
         }
 
-        if (known.ContainsKey(norm)) stats.Changed++; else stats.New++;
-        return new Result.Rec(new FileRecord(norm, root, fi.Name, ext, type, fi.Length,
-            mtime, sha, FileStatus.Ok, mismatch, null));
+        if (known.ContainsKey(path))
+        {
+            stats.Changed++;
+        }
+        else
+        {
+            stats.New++;
+        }
+
+        return new Result.Upsert(new FileRecord(path, root, fileInfo.Name, ext, fileType,
+            fileInfo.Length, mtimeTicks, sha256, FileStatus.Ok, mismatch, null));
     }
 
     private sealed class MutableStats
     {
-        public long Total, New, Changed, Unchanged, Missing, Errors, TypeMismatch;
+        public long Total;
+        public long New;
+        public long Changed;
+        public long Unchanged;
+        public long Missing;
+        public long Errors;
+        public long TypeMismatch;
+
         public ScanStats Snapshot() => new(Total, New, Changed, Unchanged, Missing, Errors, TypeMismatch);
     }
 }
