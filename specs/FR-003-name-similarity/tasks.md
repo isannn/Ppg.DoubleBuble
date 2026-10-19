@@ -4,8 +4,8 @@ Plan: [plan.md](plan.md) (Approved)
 
 | # | Task | Branch | Status |
 |---|------|--------|--------|
-| 7 | name core: normalizer + models + rows query + service + tests | `tasks/task-7-name-core` | pending |
-| 8 | names CLI (text+json), README, live smoke | `tasks/task-8-names-cli` | pending |
+| 7 | name core: normalizer + models + rows query + service + tests | `tasks/task-7-name-core` | done |
+| 8 | names CLI (text+json), README, live smoke | `tasks/task-8-names-cli` | done |
 
 ## task-7-name-core
 
