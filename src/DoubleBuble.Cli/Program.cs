@@ -14,9 +14,10 @@ var store = new AppConfigStore(configPath);
 using var loggerFactory = LoggerFactory.Create(builder => builder.AddSimpleConsole(options => options.SingleLine = true));
 var log = loggerFactory.CreateLogger("doublebuble");
 
+CliResult result;
 try
 {
-    return command switch
+    result = command switch
     {
         ["roots", "list"] => RootsList(store),
         ["roots", "add", var path] => RootsAdd(store, path),
@@ -32,88 +33,95 @@ try
 catch (Exception ex)
 {
     log.LogError(ex, "command failed");
-    AnsiConsole.MarkupLine($"[red]error:[/] {ex.Message.EscapeMarkup()}");
-    return ExitCodes.Failure;
+    result = CliResult.Fail($"error: {ex.Message}");
 }
 
-int RootsList(AppConfigStore configStore)
+PrintResult(result);
+return result.Code;
+
+/// <summary>Single place that renders a result message with severity-based color.</summary>
+void PrintResult(CliResult cliResult)
+{
+    if (cliResult.Message is null)
+    {
+        return;
+    }
+
+    string color = cliResult.Severity switch
+    {
+        CliSeverity.Error => "red",
+        CliSeverity.Warn => "yellow",
+        _ => "green",
+    };
+    AnsiConsole.MarkupLine($"[{color}]{cliResult.Message.EscapeMarkup()}[/]");
+}
+
+CliResult RootsList(AppConfigStore configStore)
 {
     List<string> roots = configStore.Load().Roots;
     if (roots.Count == 0)
     {
-        AnsiConsole.MarkupLine("[grey](empty)[/]");
-        return ExitCodes.Ok;
+        return CliResult.Ok with { Message = "(empty)" };
     }
 
     foreach (string root in roots)
     {
         AnsiConsole.MarkupLine($"[green]{root.EscapeMarkup()}[/]");
     }
-    return ExitCodes.Ok;
+    return CliResult.Ok;
 }
 
-int RootsAdd(AppConfigStore configStore, string path)
+CliResult RootsAdd(AppConfigStore configStore, string path)
 {
     string fullPath = Path.GetFullPath(path).TrimEnd('\\', '/');
     if (!Directory.Exists(fullPath))
     {
-        AnsiConsole.MarkupLine($"[red]no such directory:[/] {fullPath.EscapeMarkup()}");
-        return ExitCodes.UsageError;
+        return CliResult.Usage($"no such directory: {fullPath}");
     }
 
     AppConfig cfg = configStore.Load();
     if (cfg.Roots.Contains(fullPath, StringComparer.OrdinalIgnoreCase))
     {
-        AnsiConsole.MarkupLine($"[yellow]already in the list:[/] {fullPath.EscapeMarkup()}");
-        return ExitCodes.Ok;
+        return CliResult.Warn($"already in the list: {fullPath}");
     }
 
     cfg.Roots.Add(fullPath);
     configStore.SaveRoots(cfg.Roots);
-    AnsiConsole.MarkupLine($"[green]added:[/] {fullPath.EscapeMarkup()}");
-    return ExitCodes.Ok;
+    return CliResult.Info($"added: {fullPath}");
 }
 
-int RootsRemove(AppConfigStore configStore, string path)
+CliResult RootsRemove(AppConfigStore configStore, string path)
 {
     AppConfig cfg = configStore.Load();
     string fullPath = Path.GetFullPath(path).TrimEnd('\\', '/');
     int removed = cfg.Roots.RemoveAll(root => string.Equals(root, fullPath, StringComparison.OrdinalIgnoreCase));
     if (removed == 0)
     {
-        AnsiConsole.MarkupLine("[yellow]not found[/]");
-        return ExitCodes.UsageError;
+        return CliResult.Usage("root not found");
     }
 
     configStore.SaveRoots(cfg.Roots);
-    AnsiConsole.MarkupLine("[green]removed[/]");
-    return ExitCodes.Ok;
+    return CliResult.Info("removed");
 }
 
-int DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
+CliResult DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
 {
     string connStr = store.Load().ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
-    DbUp.Engine.DatabaseUpgradeResult result = run(connStr);
-    if (!result.Successful)
-    {
-        AnsiConsole.MarkupLine($"[red]{result.Error.Message.EscapeMarkup()}[/]");
-        return ExitCodes.Failure;
-    }
-
-    AnsiConsole.MarkupLine($"[green]db {what}: ok[/]");
-    return ExitCodes.Ok;
+    DbUp.Engine.DatabaseUpgradeResult upgradeResult = run(connStr);
+    return upgradeResult.Successful
+        ? CliResult.Info($"db {what}: ok")
+        : CliResult.Fail(upgradeResult.Error.Message);
 }
 
-int DbStatus()
+CliResult DbStatus()
 {
     string connStr = store.Load().ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
     IReadOnlyList<string> pending = Db.PendingMigrations(connStr);
     if (pending.Count == 0)
     {
-        AnsiConsole.MarkupLine("[green]schema is up to date[/]");
-        return ExitCodes.Ok;
+        return CliResult.Info("schema is up to date");
     }
 
     AnsiConsole.MarkupLine("[yellow]pending migrations:[/]");
@@ -121,35 +129,30 @@ int DbStatus()
     {
         AnsiConsole.MarkupLine($"  {script.EscapeMarkup()}");
     }
-    return ExitCodes.UsageError;
+    return new CliResult(ExitCodes.UsageError);
 }
 
 /// <summary>Preflight: schema must be current before commands that touch the catalog.</summary>
-bool SchemaIsCurrent(string connectionString)
+CliResult? SchemaError(string connectionString)
 {
-    if (Db.PendingMigrations(connectionString).Count == 0)
-    {
-        return true;
-    }
-
-    AnsiConsole.MarkupLine("[yellow]schema is behind — run db migrate[/]");
-    return false;
+    return Db.PendingMigrations(connectionString).Count == 0
+        ? null
+        : CliResult.Warn("schema is behind — run db migrate", ExitCodes.Failure);
 }
 
-int Scan()
+CliResult Scan()
 {
     AppConfig cfg = store.Load();
     string connStr = cfg.ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
     if (cfg.Roots.Count == 0)
     {
-        AnsiConsole.MarkupLine("[red]no roots configured — run roots add <path> first[/]");
-        return ExitCodes.UsageError;
+        return CliResult.Usage("no roots configured — run roots add <path> first");
     }
 
-    if (!SchemaIsCurrent(connStr))
+    if (SchemaError(connStr) is CliResult schemaError)
     {
-        return ExitCodes.Failure;
+        return schemaError;
     }
 
     using var cts = new CancellationTokenSource();
@@ -172,25 +175,24 @@ int Scan()
     table.AddRow("errors", stats.Errors > 0 ? $"[red]{stats.Errors}[/]" : "0");
     table.AddRow("elapsed", stopwatch.Elapsed.ToString(@"mm\:ss"));
     AnsiConsole.Write(table);
-    return ExitCodes.Ok;
+    return CliResult.Ok;
 }
 
-int DedupList(string[] arguments)
+CliResult DedupList(string[] arguments)
 {
     string? fileType = OptionValue(arguments, "--type");
     string minSizeText = OptionValue(arguments, "--min-size") ?? "0";
     if (!long.TryParse(minSizeText, out long minSize) || minSize < 0)
     {
-        AnsiConsole.MarkupLine($"[red]bad --min-size:[/] {minSizeText.EscapeMarkup()}");
-        return ExitCodes.UsageError;
+        return CliResult.Usage($"bad --min-size: {minSizeText}");
     }
 
     bool asJson = arguments.Contains("--json");
     string connStr = store.Load().ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
-    if (!SchemaIsCurrent(connStr))
+    if (SchemaError(connStr) is CliResult schemaError)
     {
-        return ExitCodes.Failure;
+        return schemaError;
     }
 
     DupReport report = new DedupService(new PgCatalog(connStr))
@@ -199,13 +201,12 @@ int DedupList(string[] arguments)
     if (asJson)
     {
         Console.WriteLine(JsonSerializer.Serialize(BuildJson(report), DedupJson.Options));
-        return ExitCodes.Ok;
+        return CliResult.Ok;
     }
 
     if (report.Groups.Count == 0)
     {
-        AnsiConsole.MarkupLine("[green]no exact duplicates found[/] — run scan if the catalog is empty");
-        return ExitCodes.Ok;
+        return CliResult.Info("no exact duplicates found — run scan if the catalog is empty");
     }
 
     int index = 0;
@@ -232,7 +233,7 @@ int DedupList(string[] arguments)
     AnsiConsole.MarkupLine(
         $"[bold]{report.Stats.Groups}[/] groups, [bold]{report.Stats.Files}[/] duplicate files,"
         + $" wasted [yellow]{DedupService.FormatBytes(report.Stats.WastedBytes)}[/]");
-    return ExitCodes.Ok;
+    return CliResult.Ok;
 }
 
 static object BuildJson(DupReport report)
@@ -271,7 +272,7 @@ static string? OptionValue(string[] arguments, string name)
     return index >= 0 && index + 1 < arguments.Length ? arguments[index + 1] : null;
 }
 
-int Usage()
+CliResult Usage()
 {
     AnsiConsole.MarkupLine("""
         [bold]doublebuble[/] — photo/video/e-book deduplicator
@@ -283,7 +284,38 @@ int Usage()
         options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
         PG: env DOUBLEBUBLE__ConnectionString
         """);
-    return command.Length == 0 ? ExitCodes.Ok : ExitCodes.UsageError;
+    return new CliResult(command.Length == 0 ? ExitCodes.Ok : ExitCodes.UsageError);
+}
+
+/// <summary>Message severity → console color.</summary>
+enum CliSeverity { Info, Warn, Error }
+
+/// <summary>Command outcome: exit code + optional status message.</summary>
+readonly record struct CliResult(int Code, string? Message = null, CliSeverity Severity = CliSeverity.Info)
+{
+    public static readonly CliResult Ok = new(ExitCodes.Ok);
+
+    public static CliResult Info(string message, int code = ExitCodes.Ok)
+    {
+        return new CliResult(code, message, CliSeverity.Info);
+    }
+
+    public static CliResult Warn(string message, int code = ExitCodes.Ok)
+    {
+        return new CliResult(code, message, CliSeverity.Warn);
+    }
+
+    /// <summary>Bad input/usage (exit 1).</summary>
+    public static CliResult Usage(string message)
+    {
+        return new CliResult(ExitCodes.UsageError, message, CliSeverity.Error);
+    }
+
+    /// <summary>Operational failure (exit 2).</summary>
+    public static CliResult Fail(string message)
+    {
+        return new CliResult(ExitCodes.Failure, message, CliSeverity.Error);
+    }
 }
 
 static class DedupJson
