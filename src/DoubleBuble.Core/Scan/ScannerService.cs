@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Config;
+using DoubleBuble.Core.Guard;
 
 namespace DoubleBuble.Core.Scan;
 
@@ -17,6 +18,7 @@ public sealed class ScannerService
     private readonly AppConfig _cfg;
     private readonly ICatalog _catalog;
     private readonly Classifier _classifier;
+    private readonly WebAssetDetector _webAssets;
     private readonly ILogger _log;
 
     public ScannerService(AppConfig cfg, ICatalog catalog, ILogger log)
@@ -24,6 +26,7 @@ public sealed class ScannerService
         _cfg = cfg;
         _catalog = catalog;
         _classifier = new Classifier(cfg);
+        _webAssets = new WebAssetDetector(cfg.WebAssets);
         _log = log;
     }
 
@@ -172,6 +175,11 @@ public sealed class ScannerService
 
         string fileType = _classifier.Classify(path);
         bool needsHash = fileType != FileTypes.Other || _cfg.HashOther;
+        bool isWebAsset = _webAssets.IsWebAsset(path);
+        if (isWebAsset)
+        {
+            stats.WebAssets++;
+        }
 
         byte[]? sha256 = null;
         var mismatch = false;
@@ -193,7 +201,7 @@ public sealed class ScannerService
             stats.Errors++;
             _log.LogWarning("file error {path}: {msg}", path, ex.Message);
             return new Result.Upsert(new FileRecord(path, root, fileInfo.Name, ext, fileType,
-                fileInfo.Length, mtimeTicks, null, FileStatus.Error, false, ex.Message));
+                fileInfo.Length, mtimeTicks, null, FileStatus.Error, false, ex.Message, isWebAsset));
         }
 
         if (known.ContainsKey(path))
@@ -206,7 +214,7 @@ public sealed class ScannerService
         }
 
         return new Result.Upsert(new FileRecord(path, root, fileInfo.Name, ext, fileType,
-            fileInfo.Length, mtimeTicks, sha256, FileStatus.Ok, mismatch, null));
+            fileInfo.Length, mtimeTicks, sha256, FileStatus.Ok, mismatch, null, isWebAsset));
     }
 
     private sealed class MutableStats
@@ -218,7 +226,8 @@ public sealed class ScannerService
         public long Missing;
         public long Errors;
         public long TypeMismatch;
+        public long WebAssets;
 
-        public ScanStats Snapshot() => new(Total, New, Changed, Unchanged, Missing, Errors, TypeMismatch);
+        public ScanStats Snapshot() => new(Total, New, Changed, Unchanged, Missing, Errors, TypeMismatch, WebAssets);
     }
 }

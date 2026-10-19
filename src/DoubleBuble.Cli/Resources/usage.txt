@@ -1,0 +1,9 @@
+[bold]doublebuble[/] — photo/video/e-book deduplicator
+  roots list | roots add <path> | roots remove <path>
+  db init | db migrate | db status
+  scan — walk roots into the catalog
+  dedup list [[--type photo|video|ebook|other]] [[--min-size N]] [[--json]]
+    — exact duplicates by size+sha256
+  names [[same options]] — same-base-name candidate groups
+options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
+PG: env DOUBLEBUBLE__ConnectionString

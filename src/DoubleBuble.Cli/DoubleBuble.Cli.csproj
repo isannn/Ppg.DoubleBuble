@@ -1,6 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="Resources\usage.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DoubleBuble.Core\DoubleBuble.Core.csproj" />
   </ItemGroup>
 

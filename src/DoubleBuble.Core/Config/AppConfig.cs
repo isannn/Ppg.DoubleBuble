@@ -9,6 +9,8 @@ public sealed class AppConfig
     public int Parallelism { get; set; } = Environment.ProcessorCount;
     public List<string> Exclusions { get; set; } = [];
     public bool HashOther { get; set; }
+    /// <summary>Detect saved-web-page satellite folders (page_files/ next to page.html).</summary>
+    public bool WebAssets { get; set; } = true;
     public Dictionary<string, List<string>> Extensions { get; set; } = DefaultExtensions();
 
     /// <summary>PG connection string — from env only, never stored in json.</summary>

@@ -16,14 +16,15 @@ public sealed class PgCatalog : ICatalog
 
     private const string UpsertSql = """
         insert into files(path, root, name, ext, file_type, size_bytes, mtime_ticks, sha256,
-                          status, type_mismatch, error_message, first_seen_scan, last_seen_scan)
+                          status, type_mismatch, error_message, is_web_asset,
+                          first_seen_scan, last_seen_scan)
         values(@Path, @Root, @Name, @Ext, @FileType, @SizeBytes, @MtimeTicks, @Sha256,
-               @Status, @TypeMismatch, @ErrorMessage, @scanId, @scanId)
+               @Status, @TypeMismatch, @ErrorMessage, @IsWebAsset, @scanId, @scanId)
         on conflict (path) do update set
             root=@Root, name=@Name, ext=@Ext, file_type=@FileType,
             size_bytes=@SizeBytes, mtime_ticks=@MtimeTicks, sha256=@Sha256,
             status=@Status, type_mismatch=@TypeMismatch, error_message=@ErrorMessage,
-            last_seen_scan=@scanId, updated_at=now()
+            is_web_asset=@IsWebAsset, last_seen_scan=@scanId, updated_at=now()
         """;
 
     private const string TouchSql =
@@ -47,7 +48,8 @@ public sealed class PgCatalog : ICatalog
             group by size_bytes, sha256
             having count(*) > 1
         )
-        select f.path, f.name, f.ext, f.file_type, f.size_bytes, f.type_mismatch, f.sha256
+        select f.path, f.name, f.ext, f.file_type, f.size_bytes, f.type_mismatch, f.sha256,
+               f.is_web_asset
         from files f
         join g on g.size_bytes = f.size_bytes and g.sha256 = f.sha256
         where f.status = 'ok'
@@ -55,7 +57,7 @@ public sealed class PgCatalog : ICatalog
         """;
 
     private const string LoadNameRowsSql = """
-        select path, name, ext, file_type, size_bytes, type_mismatch, sha256
+        select path, name, ext, file_type, size_bytes, type_mismatch, sha256, is_web_asset
         from files
         where status = 'ok'
           and (@fileType is null or file_type = @fileType)
@@ -66,7 +68,8 @@ public sealed class PgCatalog : ICatalog
     private const string FinishScanSql = """
         update scans set finished_at=now(), status=@status,
             total_files=@Total, new_files=@New, changed_files=@Changed,
-            unchanged=@Unchanged, missing=@Missing, errors=@Errors, type_mismatch=@TypeMismatch
+            unchanged=@Unchanged, missing=@Missing, errors=@Errors, type_mismatch=@TypeMismatch,
+            web_assets=@WebAssets
         where id=@scanId
         """;
 
@@ -124,6 +127,7 @@ public sealed class PgCatalog : ICatalog
                     Status = file.Status.ToString().ToLowerInvariant(),
                     file.TypeMismatch,
                     file.ErrorMessage,
+                    file.IsWebAsset,
                     scanId
                 }),
                 transaction: tx, cancellationToken: ct));
@@ -170,7 +174,8 @@ public sealed class PgCatalog : ICatalog
                 stats.Unchanged,
                 stats.Missing,
                 stats.Errors,
-                stats.TypeMismatch
+                stats.TypeMismatch,
+                stats.WebAssets
             },
             cancellationToken: ct));
     }
@@ -184,7 +189,7 @@ public sealed class PgCatalog : ICatalog
         return rows
             .Select(row => new Dedup.DupRow(
                 row.path, row.name, row.ext, row.file_type,
-                row.size_bytes, row.type_mismatch, row.sha256!))
+                row.size_bytes, row.type_mismatch, row.sha256!, row.is_web_asset))
             .ToList();
     }
 
@@ -197,7 +202,7 @@ public sealed class PgCatalog : ICatalog
         return rows
             .Select(row => new Dedup.DupRow(
                 row.path, row.name, row.ext, row.file_type,
-                row.size_bytes, row.type_mismatch, row.sha256))
+                row.size_bytes, row.type_mismatch, row.sha256, row.is_web_asset))
             .ToList();
     }
 
@@ -210,6 +215,7 @@ public sealed class PgCatalog : ICatalog
         public long size_bytes { get; set; }
         public bool type_mismatch { get; set; }
         public byte[]? sha256 { get; set; }
+        public bool is_web_asset { get; set; }
     }
 
     private sealed class KnownRow
