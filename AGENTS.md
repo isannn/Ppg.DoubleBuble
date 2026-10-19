@@ -8,9 +8,11 @@
 - Назначение: дедупликатор фото/видео/электронных книг — точные и
   near-duplicate копии, группировка, безопасное удаление (quarantine +
   dry-run + undo)
-- Стек (предложение, фиксируется в spec.md первой фичи): Python 3.11+,
-  SQLite-каталог, CLI; Pillow+imagehash (фото), ffmpeg/ffprobe (видео),
-  PyMuPDF/ebooklib (книги)
+- Стек (зафиксирован): **.NET 9 / C#** — консоль `doublebuble` (scan/
+  roots/dedup) + ASP.NET Core/Blazor для веб-ревью; SQLite-каталог
+  (Microsoft.Data.Sqlite/Dapper); ImageSharp (pHash); subprocess:
+  ffmpeg/ffprobe (видео) и **python-сайдкар** `tools/book_preview.py`
+  (PyMuPDF — рендер/метаданные pdf/epub/djvu, JSON в stdout)
 - Карточка проекта:
   `D:\projects\hlam\vscode_agentic_experiments\ppg_projects\DoubleBuble\`
   (описание, индекс фич `features.md`)
@@ -59,12 +61,17 @@ specs/FR-xxx-<slug>/
 
 ## Код
 
-- `main.py` — тонкий вход, логика в пакете `doublebuble/`
-- `from __future__ import annotations`, type hints
-- Конфиг — dataclass/env, сканируемые корни и правила — в конфиг-файле,
+- `DoubleBuble.sln`: `src/DoubleBuble.Cli` (консоль), `src/DoubleBuble.Core`
+  (сканер, каталог, матчеры), `src/DoubleBuble.Web` (ревью UI),
+  `tools/book_preview.py` (сайдкар, вызывается Process-ом из Core)
+- Nullable reference types, `file-scoped` namespace, records для моделей
+- Конфиг — `appsettings`/json: корни сканирования, правила, пороги —
   не в коде
-- Проверка: `python -m py_compile` + импорт; тесты на сканер/матчер —
-  на синтетических корпусах
+- Сайдкар-контракт: python-скрипт читает путь файла argv, отдаёт JSON
+  в stdout (cover_path, pages_rendered, metadata); ошибки — stderr +
+  exit≠0. Путь к python — из конфига (дефолт `python` в PATH)
+- Проверка: `dotnet build`; тесты на сканер/матчер — синтетические
+  корпуса (xunit), сайдкар — `python -m py_compile` + smoke-прогон
 - Файлы от пользователя → `_inbox/` (не удалять), скриншоты → `_shots/`
 
 ## Нефункциональные требования (дефолтные)
@@ -82,5 +89,7 @@ specs/FR-xxx-<slug>/
 
 ## Полезное
 
-- Рабочий Python на машине — системный 3.11.8 (`python` в PATH);
-  hermes-venv сломан. PyMuPDF 1.28.2 уже установлен.
+- .NET SDK 9.0.308 установлен (+8/7/3.1); Python — системный 3.11.8
+  (`python` в PATH), PyMuPDF 1.28.2 уже установлен — сайдкар считает
+  его доступным по `python`. ffmpeg/ffprobe 7.1.1 в PATH.
+- hermes-venv python сломан — системный python использовать.
