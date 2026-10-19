@@ -1,4 +1,4 @@
-# AGENTS.md — DouleBuble
+# AGENTS.md — DoubleBuble
 
 Конституция проекта: обязательные правила для агентов, работающих в этом
 репозитории.
@@ -12,10 +12,10 @@
   SQLite-каталог, CLI; Pillow+imagehash (фото), ffmpeg/ffprobe (видео),
   PyMuPDF/ebooklib (книги)
 - Карточка проекта:
-  `D:\projects\hlam\vscode_agentic_experiments\ppg_projects\DouleBuble\`
+  `D:\projects\hlam\vscode_agentic_experiments\ppg_projects\DoubleBuble\`
   (описание, индекс фич `features.md`)
 - Jira: http://localhost:8080/projects/DB — фича = story `DB-N`
-- GitLab: http://gitlab.ppg.com:8929/main/doulebuble
+- GitLab: http://gitlab.ppg.com:8929/main/doublebuble
 
 ## Spec-driven design (обязательно)
 
@@ -59,7 +59,7 @@ specs/FR-xxx-<slug>/
 
 ## Код
 
-- `main.py` — тонкий вход, логика в пакете `doulebuble/`
+- `main.py` — тонкий вход, логика в пакете `doublebuble/`
 - `from __future__ import annotations`, type hints
 - Конфиг — dataclass/env, сканируемые корни и правила — в конфиг-файле,
   не в коде

@@ -1,4 +1,4 @@
-# DouleBuble
+# DoubleBuble
 
 Дедупликатор файлов: фотографии, видео и электронные книги
 (pdf, epub, djvu, fb2, mobi и др.). Находит точные и похожие
@@ -7,8 +7,8 @@
 ## Ссылки
 
 - **Jira**: http://localhost:8080/projects/DB (ключ `DB`, kanban)
-- **GitLab**: http://gitlab.ppg.com:8929/main/doulebuble (default branch `dev`)
-- **Карточка проекта**: `D:\projects\hlam\vscode_agentic_experiments\ppg_projects\DouleBuble\`
+- **GitLab**: http://gitlab.ppg.com:8929/main/doublebuble (default branch `dev`)
+- **Карточка проекта**: `D:\projects\hlam\vscode_agentic_experiments\ppg_projects\DoubleBuble\`
   (описание + индекс фич `features.md`)
 
 ## Подход к дедупу
