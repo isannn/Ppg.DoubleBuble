@@ -44,7 +44,7 @@ inode либо пометка protected.
 
 **.NET 9 / C#**: консоль `doublebuble` (scan/roots/dedup) +
 ASP.NET Core + Blazor Server для веб-ревью; PostgreSQL-каталог
-(postgres-central-srv :5433, БД `doublebuble`, Npgsql/Dapper); ImageSharp для
+(postgres-central-srv :5433, БД `db_doublebuble`, Npgsql/Dapper); ImageSharp для
 перцептивных хэшей. Внешние инструменты через subprocess:
 
 - `ffmpeg`/`ffprobe` — метаданные и кадры видео

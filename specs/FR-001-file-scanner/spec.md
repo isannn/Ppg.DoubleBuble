@@ -18,7 +18,7 @@ Jira: DB-1 | Ветка: `features/FR-001-file-scanner`
 ## Функциональные требования
 
 - ФТ-1: `DoubleBuble.sln` — `src/DoubleBuble.Cli` (консоль),
-  `src/DoubleBuble.Core` (логика), `tests/DoubleBuble.Tests` (xunit).
+  `src/DoubleBuble.Core` (логика), `tests/DoubleBuble.Tests` (nunit).
   `DoubleBuble.Web` в этой фиче не создаётся.
 - ФТ-2: Конфиг `appsettings.json` (+ user-secrets/env override):
   `roots: []`, строка подключения PG, степень параллелизма, списки
@@ -32,21 +32,27 @@ Jira: DB-1 | Ветка: `features/FR-001-file-scanner`
   photo (jpg/jpeg/png/gif/webp/tiff/heic/raw…), video
   (mp4/mkv/avi/mov/wmv/flv/webm…), ebook (pdf/epub/djvu/fb2/mobi/azw3…),
   остальное → `other`.
-- ФТ-6: Каталог в PostgreSQL (`doublebuble` на postgres-central-srv):
+- ФТ-6: Верификация по содержимому: у типов с сигнатурой файл проверяется
+  по magic bytes (pdf=%PDF, djvu, png/jpg/gif/webp, mp4/mkv…; epub/fb2/mobi —
+  где сигнатуры ненадёжны или это zip/xml-контейнер — эвристика или пропуск,
+  решение в plan.md). Несоответствие расширению (txt под видом .pdf) →
+  отдельный статус/флаг `type_mismatch` в каталоге; хэш считается, файл
+  остаётся в инвентаре.
+- ФТ-7: Каталог в PostgreSQL (`db_doublebuble` на postgres-central-srv):
   файлы (путь уникален в рамках корня, тип, размер, mtime, имя,
   sha256, статус, first_seen/last_seen, scan_id) + таблица запусков
   сканов (время, счётчики, ошибки). Схема — в plan.md.
-- ФТ-7: sha256 — стриминговый, для файлов классифицированных типов
+- ФТ-8: sha256 — стриминговый, для файлов классифицированных типов
   (photo/video/ebook); `other` — без хэша по умолчанию (флаг в конфиге).
-- ФТ-8: Инкрементальность: файл без изменений (path+size+mtime
+- ФТ-9: Инкрементальность: файл без изменений (path+size+mtime
   совпадают с каталогом) — sha256 не пересчитывается; изменённый —
   пересчёт и апдейт; исчезнувший — пометка `missing` (не удаление
   строки).
-- ФТ-9: Устойчивость: битый/залоченный/недоступный файл или папка →
+- ФТ-10: Устойчивость: битый/залоченный/недоступный файл или папка →
   запись `status=error` (или в таблицу ошибок скана) и обход
   продолжается; скан не падает целиком.
-- ФТ-10: Итог скана в консоль: файлов всего/по типам, новых/
-  изменённых/missing, ошибок, время.
+- ФТ-11: Итог скана в консоль: файлов всего/по типам, новых/
+  изменённых/missing/type_mismatch, ошибок, время.
 
 ## Нефункциональные требования
 
@@ -75,7 +81,10 @@ Jira: DB-1 | Ветка: `features/FR-001-file-scanner`
       удалённый файл → `status=missing`.
 - [ ] AC-5: Недоступная папка/файл (chmod/lock/битый) → скан завершается,
       ошибка зафиксирована, сводка показывает счётчик ошибок.
-- [ ] AC-6: `dotnet build` чисто, xunit-прогон на синтетическом корне
+- [ ] AC-6: Переименованный txt → `fake.pdf` попадает в каталог со
+      статусом `type_mismatch`, скан не падает; настоящий .pdf проходит
+      проверку.
+- [ ] AC-7: `dotnet build` чисто, nunit-прогон на синтетическом корне
       зелёный.
 
 ## Out of scope
@@ -90,6 +99,6 @@ Jira: DB-1 | Ветка: `features/FR-001-file-scanner`
 
 ## Зависимости
 
-- postgres-central-srv :5433, БД `doublebuble` — создана, креды в
-  `selfhosted\postgres\readme.md`
+- postgres-central-srv :5433, БД `db_doublebuble` — создаётся этой фичей,
+  креды в `selfhosted\postgres\readme.md`
 - .NET SDK 9.0.308 — на машине
