@@ -1,6 +1,6 @@
 # FR-002 plan: Exact duplicate detection
 
-Status: Draft
+Status: Approved
 Spec: [spec.md](spec.md) (Approved)
 
 ## Approach
