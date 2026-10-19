@@ -33,7 +33,7 @@ catch (Exception ex)
 {
     log.LogError(ex, "command failed");
     AnsiConsole.MarkupLine($"[red]error:[/] {ex.Message.EscapeMarkup()}");
-    return 2;
+    return ExitCodes.Failure;
 }
 
 int RootsList(AppConfigStore configStore)
@@ -42,14 +42,14 @@ int RootsList(AppConfigStore configStore)
     if (roots.Count == 0)
     {
         AnsiConsole.MarkupLine("[grey](empty)[/]");
-        return 0;
+        return ExitCodes.Ok;
     }
 
     foreach (string root in roots)
     {
         AnsiConsole.MarkupLine($"[green]{root.EscapeMarkup()}[/]");
     }
-    return 0;
+    return ExitCodes.Ok;
 }
 
 int RootsAdd(AppConfigStore configStore, string path)
@@ -58,20 +58,20 @@ int RootsAdd(AppConfigStore configStore, string path)
     if (!Directory.Exists(fullPath))
     {
         AnsiConsole.MarkupLine($"[red]no such directory:[/] {fullPath.EscapeMarkup()}");
-        return 1;
+        return ExitCodes.UsageError;
     }
 
     AppConfig cfg = configStore.Load();
     if (cfg.Roots.Contains(fullPath, StringComparer.OrdinalIgnoreCase))
     {
         AnsiConsole.MarkupLine($"[yellow]already in the list:[/] {fullPath.EscapeMarkup()}");
-        return 0;
+        return ExitCodes.Ok;
     }
 
     cfg.Roots.Add(fullPath);
     configStore.SaveRoots(cfg.Roots);
     AnsiConsole.MarkupLine($"[green]added:[/] {fullPath.EscapeMarkup()}");
-    return 0;
+    return ExitCodes.Ok;
 }
 
 int RootsRemove(AppConfigStore configStore, string path)
@@ -82,12 +82,12 @@ int RootsRemove(AppConfigStore configStore, string path)
     if (removed == 0)
     {
         AnsiConsole.MarkupLine("[yellow]not found[/]");
-        return 1;
+        return ExitCodes.UsageError;
     }
 
     configStore.SaveRoots(cfg.Roots);
     AnsiConsole.MarkupLine("[green]removed[/]");
-    return 0;
+    return ExitCodes.Ok;
 }
 
 int DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
@@ -98,11 +98,11 @@ int DbRun(Func<string, DbUp.Engine.DatabaseUpgradeResult> run, string what)
     if (!result.Successful)
     {
         AnsiConsole.MarkupLine($"[red]{result.Error.Message.EscapeMarkup()}[/]");
-        return 2;
+        return ExitCodes.Failure;
     }
 
     AnsiConsole.MarkupLine($"[green]db {what}: ok[/]");
-    return 0;
+    return ExitCodes.Ok;
 }
 
 int DbStatus()
@@ -113,7 +113,7 @@ int DbStatus()
     if (pending.Count == 0)
     {
         AnsiConsole.MarkupLine("[green]schema is up to date[/]");
-        return 0;
+        return ExitCodes.Ok;
     }
 
     AnsiConsole.MarkupLine("[yellow]pending migrations:[/]");
@@ -121,7 +121,7 @@ int DbStatus()
     {
         AnsiConsole.MarkupLine($"  {script.EscapeMarkup()}");
     }
-    return 1;
+    return ExitCodes.UsageError;
 }
 
 /// <summary>Preflight: schema must be current before commands that touch the catalog.</summary>
@@ -144,12 +144,12 @@ int Scan()
     if (cfg.Roots.Count == 0)
     {
         AnsiConsole.MarkupLine("[red]no roots configured — run roots add <path> first[/]");
-        return 1;
+        return ExitCodes.UsageError;
     }
 
     if (!SchemaIsCurrent(connStr))
     {
-        return 2;
+        return ExitCodes.Failure;
     }
 
     using var cts = new CancellationTokenSource();
@@ -172,7 +172,7 @@ int Scan()
     table.AddRow("errors", stats.Errors > 0 ? $"[red]{stats.Errors}[/]" : "0");
     table.AddRow("elapsed", stopwatch.Elapsed.ToString(@"mm\:ss"));
     AnsiConsole.Write(table);
-    return 0;
+    return ExitCodes.Ok;
 }
 
 int DedupList(string[] arguments)
@@ -182,7 +182,7 @@ int DedupList(string[] arguments)
     if (!long.TryParse(minSizeText, out long minSize) || minSize < 0)
     {
         AnsiConsole.MarkupLine($"[red]bad --min-size:[/] {minSizeText.EscapeMarkup()}");
-        return 1;
+        return ExitCodes.UsageError;
     }
 
     bool asJson = arguments.Contains("--json");
@@ -190,7 +190,7 @@ int DedupList(string[] arguments)
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
     if (!SchemaIsCurrent(connStr))
     {
-        return 2;
+        return ExitCodes.Failure;
     }
 
     DupReport report = new DedupService(new PgCatalog(connStr))
@@ -199,13 +199,13 @@ int DedupList(string[] arguments)
     if (asJson)
     {
         Console.WriteLine(JsonSerializer.Serialize(BuildJson(report), DedupJson.Options));
-        return 0;
+        return ExitCodes.Ok;
     }
 
     if (report.Groups.Count == 0)
     {
         AnsiConsole.MarkupLine("[green]no exact duplicates found[/] — run scan if the catalog is empty");
-        return 0;
+        return ExitCodes.Ok;
     }
 
     int index = 0;
@@ -232,7 +232,7 @@ int DedupList(string[] arguments)
     AnsiConsole.MarkupLine(
         $"[bold]{report.Stats.Groups}[/] groups, [bold]{report.Stats.Files}[/] duplicate files,"
         + $" wasted [yellow]{DedupService.FormatBytes(report.Stats.WastedBytes)}[/]");
-    return 0;
+    return ExitCodes.Ok;
 }
 
 static object BuildJson(DupReport report)
@@ -283,7 +283,7 @@ int Usage()
         options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
         PG: env DOUBLEBUBLE__ConnectionString
         """);
-    return command.Length == 0 ? 0 : 1;
+    return command.Length == 0 ? ExitCodes.Ok : ExitCodes.UsageError;
 }
 
 static class DedupJson
@@ -293,4 +293,12 @@ static class DedupJson
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         WriteIndented = true,
     };
+}
+
+/// <summary>Process exit codes: success, bad input/usage, operational failure.</summary>
+static class ExitCodes
+{
+    public const int Ok = 0;
+    public const int UsageError = 1;
+    public const int Failure = 2;
 }
