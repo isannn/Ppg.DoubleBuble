@@ -20,7 +20,7 @@ create table if not exists files (
     ext             text not null default '',
     file_type       text not null,                  -- photo | video | ebook | other
     size_bytes      bigint not null,
-    mtime           timestamptz not null,
+    mtime_ticks     bigint not null,                -- FileTimeUtc ticks: точный roundtrip, без TZ
     sha256          bytea,                          -- null для other/не хэшированных
     status          text not null default 'ok',     -- ok | error | missing
     type_mismatch   boolean not null default false,
