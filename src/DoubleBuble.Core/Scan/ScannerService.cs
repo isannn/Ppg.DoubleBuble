@@ -71,7 +71,7 @@ public sealed class ScannerService
                 var normRoot = Path.GetFullPath(root).TrimEnd('\\', '/');
                 if (!Directory.Exists(normRoot))
                 {
-                    _log.LogWarning("корень недоступен: {root}", normRoot);
+                    _log.LogWarning("inaccessible root: {root}", normRoot);
                     await chan.Writer.WriteAsync(new Result.Err(normRoot, "root inaccessible"), ct);
                     stats.Errors++;
                     continue;
@@ -92,7 +92,7 @@ public sealed class ScannerService
         {
             aborted = true;
             chan.Writer.Complete();
-            _log.LogWarning("скан прерван (Ctrl+C)");
+            _log.LogWarning("scan aborted (Ctrl+C)");
         }
 
         await writer;
@@ -108,7 +108,7 @@ public sealed class ScannerService
     {
         if (item.Path is null)
         {
-            _log.LogWarning("ошибка обхода: {err}", item.Error);
+            _log.LogWarning("walk error: {err}", item.Error);
             return new Result.Err(root, item.Error ?? "?");
         }
 
@@ -150,7 +150,7 @@ public sealed class ScannerService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             stats.Errors++;
-            _log.LogWarning("ошибка файла {path}: {msg}", norm, ex.Message);
+            _log.LogWarning("file error {path}: {msg}", norm, ex.Message);
             return new Result.Rec(new FileRecord(norm, root, fi.Name, ext, type, fi.Length,
                 mtime, null, FileStatus.Error, false, ex.Message));
         }

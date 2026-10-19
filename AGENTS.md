@@ -64,8 +64,8 @@ specs/FR-xxx-<slug>/
   (scanner, catalog, matchers), `src/DoubleBuble.Web` (review UI),
   `tools/book_preview.py` (sidecar, invoked via Process from Core)
 - Nullable reference types, `file-scoped` namespaces, records for models
-- Code comments and all documentation (spec/plan/tasks, README,
-  features index) — in English; console output/logs — in Russian
+- Code comments, docs (spec/plan/tasks, README, features index) and
+  console output/log messages — all in English
 - Config — `doublebuble.json`: scan roots, rules, thresholds —
   not in code; secrets via env only
 - Sidecar contract: python script takes a file path via argv, returns
