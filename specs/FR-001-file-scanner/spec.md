@@ -1,6 +1,6 @@
 # FR-001: Bootstrap репо + сканер-инвентаризатор
 
-Статус: Draft
+Статус: Approved
 
 Jira: DB-1 | Ветка: `features/FR-001-file-scanner`
 
