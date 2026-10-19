@@ -1,6 +1,6 @@
 # FR-004: Web-assets guard
 
-Status: Draft
+Status: Approved
 
 Jira: DB-3 | Branch: `features/FR-004-web-assets-guard`
 
