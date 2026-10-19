@@ -96,4 +96,19 @@ public sealed class FakeCatalog : ICatalog
             .ToList();
         return Task.FromResult(rows);
     }
+
+    public Task<List<DupRow>> LoadNameRowsAsync(string? fileType = null, long minSize = 0,
+        CancellationToken ct = default)
+    {
+        List<DupRow> rows = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && (fileType == null || file.FileType == fileType)
+                && file.SizeBytes >= minSize)
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(file => new DupRow(
+                file.Path, file.Name, file.Ext, file.FileType,
+                file.SizeBytes, file.TypeMismatch, file.Sha256))
+            .ToList();
+        return Task.FromResult(rows);
+    }
 }
