@@ -14,7 +14,7 @@ env имеет приоритет). Команды `roots` правят json ч�
 остальные поля не трогают; `doublebuble.local.json` в .gitignore.
 
 **Схема БД** — миграции через **DbUp** (`dbup-postgresql`):
-версионные скрипты `db/migrations/0001_init.sql`, `0002_*.sql`… —
+версионные скрипты `src/DoubleBuble.Core/db/Migrations/0001_init.sql` (embedded ресурс — едет внутри exe), `0002_*.sql`… —
 embedded resources; журнал применённых — таблица `schemaversions`,
 DbUp гоняет только недостающие, каждый скрипт в транзакции.
 Команды: `db migrate` (накатить недостающие) — `db init` для новой
@@ -77,7 +77,7 @@ mismatch → `type_mismatch=true`, `status=ok`, sha256 считается.
 - `DoubleBuble.sln`, `src/DoubleBuble.Cli/{Program.cs}`, `src/DoubleBuble.Core/**` — создаются
 - `Core/Config/AppConfig.cs`, `Core/Catalog/{Db,FileRepository,ScanRepository,ICatalog}.cs`,
   `Core/Scan/{FileEnumerator,Classifier,SignatureVerifier,Hasher,ScannerService}.cs` — новые
-- `db/migrations/0001_init.sql`, `tests/DoubleBuble.Tests/**` — новые
+- `src/DoubleBuble.Core/db/Migrations/0001_init.sql` (embedded ресурс — едет внутри exe), `tests/DoubleBuble.Tests/**` — новые
 - `.gitignore` — `doublebuble.local.json`, `_fixtures/`
 - `README.md` — команды build/run/scan
 
