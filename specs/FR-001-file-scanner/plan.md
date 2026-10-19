@@ -100,6 +100,19 @@ NuGet (все давно стабильные): `Npgsql`, `Dapper`, `dbup-postgr
 - Перезапись json убивает комменты — фиксируем формат файла без
   комментариев как контракт.
 
+## Установка / деплой
+
+- Артефакт: `dotnet publish -c Release -r win-x64 --self-contained
+  -p:PublishSingleFile=true` → один `doublebuble.exe` в
+  `D:\apps\doublebuble\` (папка в PATH или вызов по полному пути).
+- Конфиг — вне exe-папки: `%APPDATA%\DoubleBuble\doublebuble.json`
+  (дефолт пути `--config`), переживает обновление бинаря.
+- Апгрейд: publish поверх старого exe → `doublebuble db migrate`.
+- Веб-ревью (FR-008) — тот же exe поднимает Kestrel+Blazor Server
+  на localhost командой `review`, без IIS.
+- Внешние зависимости на машине (ffmpeg, python+PyMuPDF) деплой не
+  трогает — пути в конфиге. CI-пайплайн пока нет — publish ручной.
+
 ## Декомпозиция (превью tasks.md)
 
 1. task-1: sln + проекты + конфиг + `roots` + `db init/migrate` + 0001_init.sql
