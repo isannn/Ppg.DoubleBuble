@@ -46,6 +46,9 @@ specs/FR-xxx-<slug>/
 - A feature without tasks — work directly on the feature branch.
 - Merges only via MR and only bottom-up:
   `tasks/*` → `features/*` → `dev` → (release) `main`.
+- Merge rights: the agent merges `tasks/*` → `features/*` after green
+  tests; `features/*` → `dev` and `dev` → `main` — **the user reviews
+  and merges** in GitLab (or explicitly approves in chat).
 - Commits: `<type>: <what was done>`, type = feat/fix/refactor/docs/test/chore;
   a Jira key (`DB-N`) in the commit body — GitLab auto-comments the card
   (Jira integration enabled).
@@ -89,7 +92,7 @@ specs/FR-xxx-<slug>/
 
 - Feature = story `DB-N`, task = subtask. The agent moves cards along
   the board with the work: feature start → In Progress, feature merged
-  to dev → Done.
+  to dev (by the user) → Done.
 - Cards get links attached: remote link per feature/task MR + a comment
   when a change partially covers another card.
 
