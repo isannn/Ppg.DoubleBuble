@@ -4,8 +4,8 @@ Plan: [plan.md](plan.md) (Approved)
 
 | # | Task | Branch | Status |
 |---|------|--------|--------|
-| 5 | dedup core: migration + models + query + service + tests | `tasks/task-5-dedup-core` | pending |
-| 6 | dedup list CLI (text+json), README, live smoke | `tasks/task-6-dedup-cli` | pending |
+| 5 | dedup core: migration + models + query + service + tests | `tasks/task-5-dedup-core` | done |
+| 6 | dedup list CLI (text+json), README, live smoke | `tasks/task-6-dedup-cli` | done |
 
 ## task-5-dedup-core
 
