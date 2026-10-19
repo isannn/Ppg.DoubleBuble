@@ -1,6 +1,6 @@
 # FR-004 plan: Web-assets guard
 
-Status: Draft
+Status: Approved
 Spec: [spec.md](spec.md) (Approved)
 
 ## Approach
