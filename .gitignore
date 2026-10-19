@@ -12,3 +12,9 @@ dist/
 build/
 *.egg-info/
 .pytest_cache/
+doublebuble.local.json
+_fixtures/
+bin/
+obj/
+*.user
+.vs/

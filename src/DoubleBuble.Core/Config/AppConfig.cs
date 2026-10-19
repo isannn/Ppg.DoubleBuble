@@ -1,0 +1,68 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace DoubleBuble.Core.Config;
+
+public sealed class AppConfig
+{
+    public List<string> Roots { get; set; } = [];
+    public int Parallelism { get; set; } = Environment.ProcessorCount;
+    public List<string> Exclusions { get; set; } = [];
+    public bool HashOther { get; set; }
+    public Dictionary<string, List<string>> Extensions { get; set; } = DefaultExtensions();
+
+    /// <summary>PG connection string — from env only, never stored in json.</summary>
+    public string? ConnectionString =>
+        Environment.GetEnvironmentVariable(ConfigKeys.ConnectionStringEnv);
+
+    public static Dictionary<string, List<string>> DefaultExtensions()
+    {
+        return new()
+        {
+            [FileTypes.Photo] = ["jpg", "jpeg", "png", "gif", "webp", "tiff", "tif", "heic", "heif", "bmp", "cr2", "nef", "arw", "dng"],
+            [FileTypes.Video] = ["mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpg", "mpeg", "ts", "m2ts", "3gp"],
+            [FileTypes.Ebook] = ["pdf", "epub", "djvu", "djv", "fb2", "mobi", "azw", "azw3", "cbr", "cbz"],
+        };
+    }
+}
+
+/// <summary>Loads/saves doublebuble.json (roots edited via JsonNode — other fields untouched).</summary>
+public sealed class AppConfigStore
+{
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+    };
+
+    public string ConfigPath { get; }
+
+    public AppConfigStore(string? path = null)
+    {
+        ConfigPath = path ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            ConfigKeys.DefaultConfigDir, ConfigKeys.DefaultConfigFile);
+    }
+
+    public AppConfig Load()
+    {
+        if (!File.Exists(ConfigPath))
+        {
+            return new AppConfig();
+        }
+
+        JsonNode node = JsonNode.Parse(File.ReadAllText(ConfigPath))!;
+        return node.Deserialize<AppConfig>(JsonOpts) ?? new AppConfig();
+    }
+
+    public void SaveRoots(IEnumerable<string> roots)
+    {
+        JsonNode node = File.Exists(ConfigPath)
+            ? JsonNode.Parse(File.ReadAllText(ConfigPath))!
+            : new JsonObject();
+        node["roots"] = new JsonArray(roots.Select(root => (JsonNode)JsonValue.Create(root)!).ToArray());
+        Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
+        File.WriteAllText(ConfigPath, node.ToJsonString(JsonOpts));
+    }
+}

@@ -1,86 +1,108 @@
 # AGENTS.md — DoubleBuble
 
-Конституция проекта: обязательные правила для агентов, работающих в этом
-репозитории.
+Project constitution: mandatory rules for agents working in this
+repository.
 
-## Проект
+## Project
 
-- Назначение: дедупликатор фото/видео/электронных книг — точные и
-  near-duplicate копии, группировка, безопасное удаление (quarantine +
-  dry-run + undo)
-- Стек (предложение, фиксируется в spec.md первой фичи): Python 3.11+,
-  SQLite-каталог, CLI; Pillow+imagehash (фото), ffmpeg/ffprobe (видео),
-  PyMuPDF/ebooklib (книги)
-- Карточка проекта:
+- Purpose: photo/video/e-book deduplicator — exact and near-duplicate
+  copies, grouping, safe removal (quarantine + dry-run + undo)
+- Stack (fixed): **.NET 9 / C#** — `doublebuble` console (scan/
+  roots/dedup) + ASP.NET Core + Blazor Server for web review;
+  PostgreSQL catalog — DB `db_doublebuble` on `postgres-central-srv`
+  (:5433, Npgsql/Dapper); ImageSharp (pHash); subprocess:
+  ffmpeg/ffprobe (video) and **python sidecar** `tools/book_preview.py`
+  (PyMuPDF — pdf/epub/djvu rendering/metadata, JSON on stdout)
+- Project card:
   `D:\projects\hlam\vscode_agentic_experiments\ppg_projects\DoubleBuble\`
-  (описание, индекс фич `features.md`)
-- Jira: http://localhost:8080/projects/DB — фича = story `DB-N`
+  (description, feature index `features.md`)
+- Jira: http://localhost:8080/projects/DB — feature = story `DB-N`
 - GitLab: http://gitlab.ppg.com:8929/main/doublebuble
 
-## Spec-driven design (обязательно)
+## Spec-driven design (mandatory)
 
-Вся работа идёт через спеки в `specs/`:
+All work goes through specs in `specs/`:
 
 ```
 specs/FR-xxx-<slug>/
-├── spec.md   — что/зачем: описание, ФТ, НФТ, критерии приёмки
-├── plan.md   — как: подход, затрагиваемые файлы, зависимости
-└── tasks.md  — декомпозиция на task-N
+├── spec.md   — what/why: description, FRs, NFRs, acceptance criteria
+├── plan.md   — how: approach, affected files, dependencies
+└── tasks.md  — decomposition into task-N
 ```
 
-- **Не пиши код без аппрувнутой spec.md** (статус `Approved` в шапке файла).
-- Фазы строго по порядку: spec → аппрув → plan → аппрув → tasks → implement.
-- Требования поменялись — сначала правь spec.md, потом код. Не молча.
-- После мержа фичи `specs/FR-xxx-*/` остаются в репо как документация.
+- **No code without an approved spec.md** (`Approved` status in the header).
+- Phases strictly in order: spec → approve → plan → approve → tasks → implement.
+- Requirements changed — fix spec.md first, then the code. Not silently.
+- After the feature merges, `specs/FR-xxx-*/` stays in the repo as documentation.
 
-## Git-flow (обязательно)
+## Git-flow (mandatory)
 
-- `main` — стабильная, `dev` — интеграционная (default). **Никогда не
-  коммить напрямую в `main` или `dev`.**
-- Ветка фичи: `features/FR-xxx-<slug>` — от `dev`; spec/plan/tasks
-  коммитятся в неё первыми.
-- Ветка задачи: `tasks/task-N-<slug>` — от ветки фичи. `N` — глобальный
-  счётчик задач проекта.
-- Фича без задач — работа прямо в ветке фичи.
-- Мержи только через MR и только снизу вверх:
-  `tasks/*` → `features/*` → `dev` → (релиз) `main`.
-- Коммиты: `<type>: <что сделано>`, type = feat/fix/refactor/docs/test/chore;
-  ссылка на Jira-ключ (`DB-N`) в теле коммита — GitLab сам проставит
-  комментарий в карточку (Jira integration включена).
+- `main` — stable, `dev` — integration (default). **Never commit
+  directly to `main` or `dev`.**
+- Feature branch: `features/FR-xxx-<slug>` — off `dev`; spec/plan/tasks
+  are committed there first.
+- Task branch: `tasks/task-N-<slug>` — off the feature branch. `N` is the
+  global project task counter.
+- A feature without tasks — work directly on the feature branch.
+- Merges only via MR and only bottom-up:
+  `tasks/*` → `features/*` → `dev` → (release) `main`.
+- Merge rights: the agent merges `tasks/*` → `features/*` after green
+  tests; `features/*` → `dev` and `dev` → `main` — **the user reviews
+  and merges** in GitLab (or explicitly approves in chat).
+- Commits: `<type>: <what was done>`, type = feat/fix/refactor/docs/test/chore;
+  a Jira key (`DB-N`) in the commit body — GitLab auto-comments the card
+  (Jira integration enabled).
 
-## Данные (критично)
+## Data (critical)
 
-- Дедуп-операции необратимы для данных пользователя: **delete — только
-  через quarantine** (перенос в отдельную папку), никогда прямое удаление.
-- Любое действие над файлами — dry-run по умолчанию, журнал операций
-  для undo.
-- Тестовые корпуса файлов — в `_fixtures/` или генерятся; реальные
-  пользовательские коллекции в репо не коммитить.
+- Dedup operations are irreversible for user data: **delete — only
+  via quarantine** (move to a dedicated folder), never direct deletion.
+- Any file action — dry-run by default, operation journal for undo.
+- Test file corpora go to `_fixtures/` or are generated; real user
+  collections must not be committed.
 
-## Код
+## Code
 
-- `main.py` — тонкий вход, логика в пакете `doublebuble/`
-- `from __future__ import annotations`, type hints
-- Конфиг — dataclass/env, сканируемые корни и правила — в конфиг-файле,
-  не в коде
-- Проверка: `python -m py_compile` + импорт; тесты на сканер/матчер —
-  на синтетических корпусах
-- Файлы от пользователя → `_inbox/` (не удалять), скриншоты → `_shots/`
+- `DoubleBuble.sln`: `src/DoubleBuble.Cli` (console), `src/DoubleBuble.Core`
+  (scanner, catalog, matchers), `src/DoubleBuble.Web` (review UI),
+  `tools/book_preview.py` (sidecar, invoked via Process from Core)
+- Nullable reference types, `file-scoped` namespaces, records for models
+- Code comments, docs (spec/plan/tasks, README, features index) and
+  console output/log messages — all in English
+- Style is enforced by `.editorconfig`: Allman braces (opening brace on a
+  new line everywhere), braces required for every `if`/`else`/loop body,
+  no single-letter/unreadable names, literals → named constants; console
+  output via Spectre.Console (colored by severity)
+- Config — `doublebuble.json`: scan roots, rules, thresholds —
+  not in code; secrets via env only
+- Sidecar contract: python script takes a file path via argv, returns
+  JSON on stdout (cover_path, pages_rendered, metadata); errors —
+  stderr + non-zero exit. Python path from config (default `python` in PATH)
+- Verification: `dotnet build`; scanner/matcher tests on synthetic
+  corpora (nunit), sidecar — `python -m py_compile` + smoke run
+- User files → `_inbox/` (never delete), screenshots → `_shots/`
 
-## Нефункциональные требования (дефолтные)
+## Non-functional requirements (defaults)
 
-- Инкрементальное сканирование: кэш хэшей в SQLite, повторный прогон
-  не пересчитывает неизменённые файлы
-- Сканер не падает на битых/недоступных файлах — ошибка в каталог
-  (`status=error`), обход продолжается
-- Логирование `INFO`, формат `%(asctime)s %(name)s %(levelname)s %(message)s`
+- Incremental scanning: hash cache in PostgreSQL, re-runs don't rehash
+  unchanged files
+- The scanner doesn't die on corrupt/inaccessible files — the error goes
+  to the catalog (`status=error`), traversal continues
+- `INFO` logging, single-line console format
+- Schema changes — DbUp migrations only (`db/Migrations/NNNN_*.sql`,
+  embedded); roll-forward only, `db migrate` before code that needs it
 
 ## Jira
 
-- Фича = story `DB-N`, задача = subtask. Статусы карточек двигаются
-  вместе с MR — вручную не трогать.
+- Feature = story `DB-N`, task = subtask. The agent moves cards along
+  the board with the work: feature start → In Progress, feature merged
+  to dev (by the user) → Done.
+- Cards get links attached: remote link per feature/task MR + a comment
+  when a change partially covers another card.
 
-## Полезное
+## Useful
 
-- Рабочий Python на машине — системный 3.11.8 (`python` в PATH);
-  hermes-venv сломан. PyMuPDF 1.28.2 уже установлен.
+- .NET SDK 9.0.308 installed (+8/7/3.1); Python — system 3.11.8
+  (`python` in PATH), PyMuPDF 1.28.2 already installed — the sidecar
+  assumes it via `python`. ffmpeg/ffprobe 7.1.1 in PATH.
+- hermes-venv python is broken — use the system python.
