@@ -59,16 +59,16 @@ No file actions — review only. Deletion/quarantine is FR-009.
 
 ## Acceptance criteria
 
-- [ ] AC-1: catalog with `book.pdf` + `book (1).pdf` (same bytes) →
+- [x] AC-1: catalog with `book.pdf` + `book (1).pdf` (same bytes) →
       `dedup list` shows one group of 2 files with both paths.
-- [ ] AC-2: files identical in size but different bytes → not grouped.
-- [ ] AC-3: summary line reports correct groups/files/wasted totals.
-- [ ] AC-4: `--type ebook` returns only ebook groups; `--min-size`
+- [x] AC-2: files identical in size but different bytes → not grouped.
+- [x] AC-3: summary line reports correct groups/files/wasted totals.
+- [x] AC-4: `--type ebook` returns only ebook groups; `--min-size`
       hides smaller groups.
-- [ ] AC-5: `--json` emits valid JSON parseable by `jq`/Python.
-- [ ] AC-6: catalog without duplicates → friendly message, exit 0.
-- [ ] AC-7: `missing`/`error` rows never appear in groups.
-- [ ] AC-8: `dotnet test` green, including new NUnit cases for the
+- [x] AC-5: `--json` emits valid JSON parseable by `jq`/Python.
+- [x] AC-6: catalog without duplicates → friendly message, exit 0.
+- [x] AC-7: `missing`/`error` rows never appear in groups.
+- [x] AC-8: `dotnet test` green, including new NUnit cases for the
       grouping logic.
 
 ## Out of scope
