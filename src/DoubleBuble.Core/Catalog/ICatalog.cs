@@ -27,4 +27,7 @@ public interface ICatalog
     Task<long> MarkMissingAsync(IReadOnlyList<string> roots, long scanId, CancellationToken ct = default);
     Task LogErrorAsync(long scanId, string path, string message, CancellationToken ct = default);
     Task FinishScanAsync(long scanId, ScanStats stats, string status, CancellationToken ct = default);
+    /// <summary>Member rows of exact-duplicate groups (status=ok, sha256 not null, 2+ per key).</summary>
+    Task<List<Dedup.DupRow>> LoadDuplicatesAsync(string? fileType = null, long minSize = 0,
+        CancellationToken ct = default);
 }

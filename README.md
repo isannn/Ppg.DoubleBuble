@@ -43,6 +43,9 @@ doublebuble db init                      # create DB + apply migrations (DbUp)
 doublebuble roots add D:\books           # scan-root registry
 doublebuble roots list / remove <path>
 doublebuble scan                         # walk roots → PG catalog
+doublebuble dedup list                   # exact duplicates (size+sha256), grouped
+doublebuble dedup list --type ebook --min-size 1048576
+doublebuble dedup list --json            # machine-readable report
 doublebuble db migrate / db status       # apply migrations / check schema version
 ```
 
@@ -54,6 +57,27 @@ Scan: recursive walk of all roots, extension-based classification,
 magic-bytes verification (`type_mismatch`), streaming sha256,
 incremental mode (unchanged path+size+mtime → no rehash),
 broken/inaccessible files → `status=error`, scan never aborts.
+
+`dedup list` — read-only report of exact duplicates: groups of 2+
+files with identical `size_bytes`+`sha256`, ordered by wasted space
+(`size × (count − 1)`); `missing`/`error` rows are excluded,
+`type_mismatch` members are flagged. Options: `--type`, `--min-size`
+(bytes), `--json`.
+
+JSON contract (stable, consumed by future web UI):
+
+```json
+{
+  "generated_at": "2026-10-20T00:00:00+00:00",
+  "stats": { "groups": 1, "files": 4, "wasted_bytes": 93 },
+  "groups": [{
+    "sha256": "0E28…", "size_bytes": 31, "count": 4, "wasted_bytes": 93,
+    "members": [{ "path": "…", "name": "book.pdf", "ext": "pdf",
+                  "file_type": "ebook", "size_bytes": 31,
+                  "type_mismatch": false }]
+  }]
+}
+```
 
 Build: `dotnet build`, tests: `dotnet test` (NUnit),
 publish: `dotnet publish -c Release -r win-x64 --self-contained

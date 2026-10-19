@@ -1,0 +1,99 @@
+using DoubleBuble.Core.Catalog;
+using DoubleBuble.Core.Dedup;
+
+namespace DoubleBuble.Tests;
+
+/// <summary>In-memory ICatalog for NUnit — mirrors the PG semantics.</summary>
+public sealed class FakeCatalog : ICatalog
+{
+    public long NextId = 1;
+    public readonly Dictionary<string, FileRecord> Files = new(StringComparer.OrdinalIgnoreCase);
+    public readonly Dictionary<string, long> LastSeen = new(StringComparer.OrdinalIgnoreCase);
+    public readonly List<(string path, string message)> Errors = [];
+    public ScanStats? Finished;
+    public string? FinishStatus;
+
+    public Task<long> BeginScanAsync(CancellationToken ct = default)
+    {
+        return Task.FromResult(NextId++);
+    }
+
+    public Task<Dictionary<string, KnownFile>> LoadKnownAsync(IReadOnlyList<string> roots, CancellationToken ct = default)
+    {
+        return Task.FromResult(
+            Files
+                .Where(pair => roots.Any(root => pair.Key.StartsWith(root, StringComparison.OrdinalIgnoreCase)))
+                .ToDictionary(
+                    pair => pair.Key,
+                    pair => new KnownFile(pair.Value.SizeBytes, pair.Value.MtimeTicks, pair.Value.Sha256, pair.Value.Status),
+                    StringComparer.OrdinalIgnoreCase));
+    }
+
+    public Task UpsertAsync(IReadOnlyList<FileRecord> files, long scanId, CancellationToken ct = default)
+    {
+        foreach (FileRecord file in files)
+        {
+            Files[file.Path] = file;
+            LastSeen[file.Path] = scanId;
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task TouchAsync(IReadOnlyList<string> paths, long scanId, CancellationToken ct = default)
+    {
+        foreach (string path in paths)
+        {
+            LastSeen[path] = scanId;
+            if (Files.TryGetValue(path, out FileRecord? file))
+            {
+                Files[path] = file with { Status = FileStatus.Ok };
+            }
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<long> MarkMissingAsync(IReadOnlyList<string> roots, long scanId, CancellationToken ct = default)
+    {
+        var missed = Files.Values
+            .Where(file => roots.Any(root => file.Path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                && file.Status != FileStatus.Missing
+                && LastSeen.GetValueOrDefault(file.Path) < scanId)
+            .ToList();
+        foreach (FileRecord file in missed)
+        {
+            Files[file.Path] = file with { Status = FileStatus.Missing };
+        }
+        return Task.FromResult((long)missed.Count);
+    }
+
+    public Task LogErrorAsync(long scanId, string path, string message, CancellationToken ct = default)
+    {
+        Errors.Add((path, message));
+        return Task.CompletedTask;
+    }
+
+    public Task FinishScanAsync(long scanId, ScanStats stats, string status, CancellationToken ct = default)
+    {
+        Finished = stats;
+        FinishStatus = status;
+        return Task.CompletedTask;
+    }
+
+    public Task<List<DupRow>> LoadDuplicatesAsync(string? fileType = null, long minSize = 0,
+        CancellationToken ct = default)
+    {
+        List<DupRow> rows = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && file.Sha256 != null
+                && (fileType == null || file.FileType == fileType)
+                && file.SizeBytes >= minSize)
+            .GroupBy(file => (file.SizeBytes, Convert.ToHexString(file.Sha256!)))
+            .Where(group => group.Count() > 1)
+            .SelectMany(group => group)
+            .Select(file => new DupRow(
+                file.Path, file.Name, file.Ext, file.FileType,
+                file.SizeBytes, file.TypeMismatch, file.Sha256!))
+            .ToList();
+        return Task.FromResult(rows);
+    }
+}
