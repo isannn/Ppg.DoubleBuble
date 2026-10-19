@@ -9,8 +9,8 @@
   near-duplicate копии, группировка, безопасное удаление (quarantine +
   dry-run + undo)
 - Стек (зафиксирован): **.NET 9 / C#** — консоль `doublebuble` (scan/
-  roots/dedup) + ASP.NET Core + Blazor Server для веб-ревью; SQLite-каталог
-  (Microsoft.Data.Sqlite/Dapper); ImageSharp (pHash); subprocess:
+  roots/dedup) + ASP.NET Core + Blazor Server для веб-ревью; PostgreSQL-каталог — БД `doublebuble`
+  на `postgres-central-srv` (:5433, Npgsql/Dapper); ImageSharp (pHash); subprocess:
   ffmpeg/ffprobe (видео) и **python-сайдкар** `tools/book_preview.py`
   (PyMuPDF — рендер/метаданные pdf/epub/djvu, JSON в stdout)
 - Карточка проекта:
@@ -76,7 +76,7 @@ specs/FR-xxx-<slug>/
 
 ## Нефункциональные требования (дефолтные)
 
-- Инкрементальное сканирование: кэш хэшей в SQLite, повторный прогон
+- Инкрементальное сканирование: кэш хэшей в PostgreSQL, повторный прогон
   не пересчитывает неизменённые файлы
 - Сканер не падает на битых/недоступных файлах — ошибка в каталог
   (`status=error`), обход продолжается

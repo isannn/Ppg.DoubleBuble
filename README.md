@@ -43,9 +43,9 @@ inode либо пометка protected.
 ## Стек
 
 **.NET 9 / C#**: консоль `doublebuble` (scan/roots/dedup) +
-ASP.NET Core + Blazor Server для веб-ревью; SQLite-каталог;
-ImageSharp для перцептивных хэшей. Внешние инструменты через
-subprocess:
+ASP.NET Core + Blazor Server для веб-ревью; PostgreSQL-каталог
+(postgres-central-srv :5433, БД `doublebuble`, Npgsql/Dapper); ImageSharp для
+перцептивных хэшей. Внешние инструменты через subprocess:
 
 - `ffmpeg`/`ffprobe` — метаданные и кадры видео
 - **python-сайдкар** `tools/book_preview.py` — PyMuPDF: рендер
