@@ -15,6 +15,8 @@ public sealed class AppConfig
     public int PhotoHashThreshold { get; set; } = 10;
     /// <summary>Max per-slot Hamming distance for video frame-hash matching.</summary>
     public int VideoHashThreshold { get; set; } = 10;
+    /// <summary>Min estimated Jaccard similarity (0..1) for book near-dup matching.</summary>
+    public double BookSimThreshold { get; set; } = 0.5;
     /// <summary>ffmpeg/ffprobe executables — names on PATH or absolute paths.</summary>
     public string FfmpegPath { get; set; } = "ffmpeg";
     public string FfprobePath { get; set; } = "ffprobe";
