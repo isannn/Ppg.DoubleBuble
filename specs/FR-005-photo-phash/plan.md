@@ -1,6 +1,6 @@
 # FR-005 plan: Photo near-duplicate detection (pHash)
 
-Status: Draft
+Status: Approved
 Spec: [spec.md](spec.md) (Approved)
 
 ## Approach
