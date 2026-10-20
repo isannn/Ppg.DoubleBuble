@@ -1,6 +1,6 @@
 # FR-005: Photo near-duplicate detection (perceptual hash)
 
-Status: Approved
+Status: Done
 
 Jira: DB-7 | Branch: `features/FR-005-photo-phash`
 
