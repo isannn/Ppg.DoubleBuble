@@ -2,6 +2,9 @@
   roots list | roots add <path> | roots remove <path>
   db init | db migrate | db status
   scan — walk roots into the catalog
+         [--parallel N] override worker count for this run
+         [--benchmark]  add phase timings and throughput rates
+         [--json]       machine-readable output (with --benchmark)
   dedup list [[--type photo|video|ebook|other]] [[--min-size N]] [[--json]]
     — exact duplicates by size+sha256
   names [[same options]] — same-base-name candidate groups

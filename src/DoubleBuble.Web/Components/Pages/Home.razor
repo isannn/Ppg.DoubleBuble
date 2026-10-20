@@ -36,7 +36,8 @@ else
         <h2>Last scan</h2>
         <table class="db-table">
             <tbody>
-                <tr><td>scan #@stats.LastScan.Id</td><td>@stats.LastScan.Status</td></tr>
+                <tr><td>scan #@stats.LastScan.Id</td>
+                    <td>@(stats.LastScan.Status == "aborted" ? "interrupted" : stats.LastScan.Status)</td></tr>
                 <tr><td>started</td><td>@stats.LastScan.StartedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</td></tr>
                 <tr><td>total / new / changed</td>
                     <td class="db-num">@stats.LastScan.TotalFiles / @stats.LastScan.NewFiles / @stats.LastScan.ChangedFiles</td></tr>
