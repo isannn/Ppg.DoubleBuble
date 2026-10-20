@@ -44,4 +44,11 @@ public interface ICatalog
         CancellationToken ct = default);
     /// <summary>Photo/ok rows that already have a pHash (for similarity grouping).</summary>
     Task<List<Phash.PhotoRow>> LoadPhotoRowsAsync(long minSize = 0, CancellationToken ct = default);
+    /// <summary>Paths of video/ok rows still missing a fingerprint (same phash_at retry rule).</summary>
+    Task<List<string>> LoadPendingVideoPathsAsync(int batchSize, CancellationToken ct = default);
+    /// <summary>Persist video fingerprints; failedPaths get vphash_at set.</summary>
+    Task SaveVideoPrintsAsync(IReadOnlyList<Video.VideoPrint> prints, IReadOnlyList<string> failedPaths,
+        CancellationToken ct = default);
+    /// <summary>Video/ok rows that already have a fingerprint (for grouping).</summary>
+    Task<List<Video.VideoRow>> LoadVideoRowsAsync(long minSize = 0, CancellationToken ct = default);
 }
