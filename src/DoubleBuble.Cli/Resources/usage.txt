@@ -17,3 +17,7 @@ PG: env DOUBLEBUBLE__ConnectionString
   undo <op-id> — restore files moved by an operation (never overwrites)
   ops — operation journal (append-only)
   hardlink <path…> [--apply] — relink byte-identical dups to one keeper (NTFS)
+  common flags: --prefer oldest|newest, --prefer-root <prefix> (repeatable),
+    --prefer-res highest|lowest, --prefer-size largest|smallest,
+    --include <glob> / --exclude <glob> — keeper rules + member filters
+    (config section "keeper" holds the persistent ruleset)

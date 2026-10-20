@@ -43,12 +43,12 @@ member, and optional include/exclude path filters on reports.
 
 ## Acceptance criteria
 
-- [ ] AC-1: `similar` group shows configured keeper first + reason
-- [ ] AC-2: `--prefer-root D:\originals` flips keeper when a dup lives
+- [x] AC-1: `similar` group shows configured keeper first + reason
+- [x] AC-2: `--prefer-root D:\originals` flips keeper when a dup lives
       there; without it falls back to date
-- [ ] AC-3: `--exclude *_files/*` drops web-asset dirs from reports
-- [ ] AC-4: json members carry `keeper` + `reasons`
-- [ ] AC-5: `dotnet test` green incl. rules unit tests + e2e re-rank
+- [x] AC-3: `--exclude *_files/*` drops web-asset dirs from reports
+- [x] AC-4: json members carry `keeper` + `reasons`
+- [x] AC-5: `dotnet test` green incl. rules unit tests + e2e re-rank
 
 ## Out of scope
 

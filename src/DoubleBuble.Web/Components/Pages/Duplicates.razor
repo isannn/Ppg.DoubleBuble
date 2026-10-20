@@ -2,7 +2,9 @@
 @using DoubleBuble.Core.Catalog
 @using DoubleBuble.Core.Dedup
 @using DoubleBuble.Web.Components.Shared
+@using DoubleBuble.Core.Config
 @inject ICatalog Catalog
+@inject AppConfig Cfg
 
 <PageTitle>DoubleBuble — duplicates</PageTitle>
 
@@ -36,8 +38,9 @@ else
             {
                 <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes"
                            ShowThumb="@(m.FileType == "photo")"
+                           Keeper="@(m == group.Members[0] && report.Reasons is not null)"
                            TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
-                           Extra="@($"{m.Ext} · sha {group.Sha256Hex[..8]}")" />
+                           Extra="@($"{m.Ext} · sha {group.Sha256Hex[..8]}{ReasonsSuffix(m.Path)}")" />
             }
         </GroupCard>
     }
@@ -52,13 +55,25 @@ else
         try
         {
             List<DupRow> rows = await Catalog.LoadDuplicatesAsync();
-            var groups = DedupService.GroupRows(rows);
+            var reasons = new Dictionary<string, List<string>>();
+            var groups = DedupService.GroupRows(rows, Cfg.Keeper, reasons);
             report = new DupReport(groups,
-                new DupStats(groups.Count, groups.Sum(g => g.Count), groups.Sum(g => g.WastedBytes)));
+                new DupStats(groups.Count, groups.Sum(g => g.Count), groups.Sum(g => g.WastedBytes)),
+                DedupService.ReasonsOf(reasons));
         }
         catch (Exception ex)
         {
             error = ex.Message;
         }
+    }
+
+    private string ReasonsSuffix(string path)
+    {
+        if (report?.Reasons?.TryGetValue(path, out IReadOnlyList<string>? reasons) == true
+            && reasons.Count > 0)
+        {
+            return $" · {string.Join(", ", reasons)}";
+        }
+        return string.Empty;
     }
 }

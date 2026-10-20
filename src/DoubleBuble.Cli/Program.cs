@@ -3,6 +3,7 @@ using DoubleBuble.Core.Actions;
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Config;
 using DoubleBuble.Core.Dedup;
+using DoubleBuble.Core.Keep;
 using DoubleBuble.Core.Names;
 using DoubleBuble.Core.Phash;
 using DoubleBuble.Core.Books;
@@ -200,7 +201,8 @@ CliResult DedupList(string[] arguments)
     }
 
     bool asJson = arguments.Contains("--json");
-    string connStr = store.Load().ConnectionString
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
     if (SchemaError(connStr) is CliResult schemaError)
     {
@@ -208,21 +210,28 @@ CliResult DedupList(string[] arguments)
     }
 
     DupReport report = new DedupService(new PgCatalog(connStr))
-        .LoadReportAsync(fileType, minSize).GetAwaiter().GetResult();
+        .LoadReportAsync(fileType, minSize, BuildKeeperRules(cfg, arguments))
+        .GetAwaiter().GetResult();
+    PathFilter? pathFilter = BuildPathFilter(arguments);
+    List<DupGroup> groups = pathFilter?.IsActive == true
+        ? report.Groups
+            .Select(g => g with { Members = pathFilter.Apply(g.Members, m => m.Path) })
+            .Where(g => g.Count >= 2).ToList()
+        : [.. report.Groups];
 
     if (asJson)
     {
-        Console.WriteLine(JsonSerializer.Serialize(BuildJson(report), DedupJson.Options));
+        Console.WriteLine(JsonSerializer.Serialize(BuildJson(report, groups), DedupJson.Options));
         return CliResult.Ok;
     }
 
-    if (report.Groups.Count == 0)
+    if (groups.Count == 0)
     {
         return CliResult.Info("no exact duplicates found — run scan if the catalog is empty");
     }
 
     int index = 0;
-    foreach (DupGroup group in report.Groups)
+    foreach (DupGroup group in groups)
     {
         index++;
         var table = new Table().Border(TableBorder.Rounded)
@@ -235,6 +244,7 @@ CliResult DedupList(string[] arguments)
         foreach (DupMember member in group.Members)
         {
             table.AddRow(member.Path.EscapeMarkup(), member.FileType, JoinFlags(
+                member == group.Members[0] ? CliMarkup.FlagKeep : null,
                 member.TypeMismatch ? CliMarkup.FlagMismatch : null,
                 member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
@@ -242,7 +252,7 @@ CliResult DedupList(string[] arguments)
     }
 
     AnsiConsole.MarkupLine(
-        $"[bold]{report.Stats.Groups}[/] groups, [bold]{report.Stats.Files}[/] duplicate files,"
+        $"[bold]{groups.Count}[/] groups, [bold]{groups.Sum(g => g.Count)}[/] duplicate files,"
         + $" wasted [yellow]{DedupService.FormatBytes(report.Stats.WastedBytes)}[/]");
     return CliResult.Ok;
 }
@@ -257,7 +267,8 @@ CliResult NamesList(string[] arguments)
     }
 
     bool asJson = arguments.Contains("--json");
-    string connStr = store.Load().ConnectionString
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
     if (SchemaError(connStr) is CliResult schemaError)
     {
@@ -265,21 +276,28 @@ CliResult NamesList(string[] arguments)
     }
 
     NameReport report = new NameSimService(new PgCatalog(connStr))
-        .LoadReportAsync(fileType, minSize).GetAwaiter().GetResult();
+        .LoadReportAsync(fileType, minSize, BuildKeeperRules(cfg, arguments))
+        .GetAwaiter().GetResult();
+    PathFilter? pathFilter = BuildPathFilter(arguments);
+    List<NameGroup> groups = pathFilter?.IsActive == true
+        ? report.Groups
+            .Select(g => g with { Members = pathFilter.Apply(g.Members, m => m.Path) })
+            .Where(g => g.Count >= 2).ToList()
+        : [.. report.Groups];
 
     if (asJson)
     {
-        Console.WriteLine(JsonSerializer.Serialize(BuildNamesJson(report), DedupJson.Options));
+        Console.WriteLine(JsonSerializer.Serialize(BuildNamesJson(report, groups), DedupJson.Options));
         return CliResult.Ok;
     }
 
-    if (report.Groups.Count == 0)
+    if (groups.Count == 0)
     {
         return CliResult.Info("no similar names found — run scan if the catalog is empty");
     }
 
     int index = 0;
-    foreach (NameGroup group in report.Groups)
+    foreach (NameGroup group in groups)
     {
         index++;
         var table = new Table().Border(TableBorder.Rounded)
@@ -290,6 +308,7 @@ CliResult NamesList(string[] arguments)
         foreach (NameMember member in group.Members)
         {
             table.AddRow(member.Path.EscapeMarkup(), member.FileType, JoinFlags(
+                member == group.Members[0] ? CliMarkup.FlagKeep : null,
                 member.ExactDup ? CliMarkup.FlagExact : null,
                 member.TypeMismatch ? CliMarkup.FlagMismatch : null,
                 member.WebAsset ? CliMarkup.FlagWebAsset : null));
@@ -298,7 +317,7 @@ CliResult NamesList(string[] arguments)
     }
 
     AnsiConsole.MarkupLine(
-        $"[bold]{report.Groups.Count}[/] name-similar groups, [bold]{report.Files}[/] files");
+        $"[bold]{groups.Count}[/] name-similar groups, [bold]{groups.Sum(g => g.Count)}[/] files");
     return CliResult.Ok;
 }
 
@@ -350,8 +369,14 @@ CliResult SimilarList(string[] arguments)
         AnsiConsole.MarkupLine($"[grey]hashing {photoPending} photo(s)…[/]");
         photoFill = SimilarityService.EnsureHashesAsync(catalog).GetAwaiter().GetResult();
     }
+    KeeperRules? rules = BuildKeeperRules(cfg, arguments);
+    PathFilter? pathFilter = BuildPathFilter(arguments);
     List<PhotoRow> photoRows = catalog.LoadPhotoRowsAsync(minSize).GetAwaiter().GetResult();
-    SimReport photoReport = SimilarityService.BuildReport(photoRows, threshold);
+    if (pathFilter?.IsActive == true)
+    {
+        photoRows = photoRows.Where(row => pathFilter.Allows(row.Path)).ToList();
+    }
+    SimReport photoReport = SimilarityService.BuildReport(photoRows, threshold, rules);
 
     // stage 2: videos — tools required only when there is something to probe
     int videoPending = catalog.LoadPendingVideoPathsAsync(int.MaxValue).GetAwaiter().GetResult().Count;
@@ -370,7 +395,11 @@ CliResult SimilarList(string[] arguments)
         videoFill = VideoSimilarityService.EnsurePrintsAsync(catalog, cfg).GetAwaiter().GetResult();
     }
     List<VideoRow> videoRows = catalog.LoadVideoRowsAsync(minSize).GetAwaiter().GetResult();
-    VideoReport videoReport = VideoSimilarityService.BuildVideoReport(videoRows, threshold);
+    if (pathFilter?.IsActive == true)
+    {
+        videoRows = videoRows.Where(row => pathFilter.Allows(row.Path)).ToList();
+    }
+    VideoReport videoReport = VideoSimilarityService.BuildVideoReport(videoRows, threshold, rules);
 
     // stage 3: books
     int bookPending = catalog.LoadPendingBookPathsAsync(int.MaxValue).GetAwaiter().GetResult().Count;
@@ -381,7 +410,11 @@ CliResult SimilarList(string[] arguments)
         bookFill = BookSimilarityService.EnsureSigsAsync(catalog, cfg).GetAwaiter().GetResult();
     }
     List<BookRow> bookRows = catalog.LoadBookRowsAsync(minSize).GetAwaiter().GetResult();
-    BookReport bookReport = BookSimilarityService.BuildBookReport(bookRows, bookThreshold);
+    if (pathFilter?.IsActive == true)
+    {
+        bookRows = bookRows.Where(row => pathFilter.Allows(row.Path)).ToList();
+    }
+    BookReport bookReport = BookSimilarityService.BuildBookReport(bookRows, bookThreshold, rules);
 
     if (asJson)
     {
@@ -415,6 +448,7 @@ CliResult SimilarList(string[] arguments)
                 DedupService.FormatBytes(member.SizeBytes),
                 MemberDate(member),
                 JoinFlags(
+                    member == group.Members[0] ? CliMarkup.FlagKeep : null,
                     member.TypeMismatch ? CliMarkup.FlagMismatch : null,
                     member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
@@ -443,6 +477,7 @@ CliResult SimilarList(string[] arguments)
                 member.Resolution,
                 member.Codec ?? "-",
                 JoinFlags(
+                    member == group.Members[0] ? CliMarkup.FlagKeep : null,
                     member.TypeMismatch ? CliMarkup.FlagMismatch : null,
                     member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
@@ -470,6 +505,7 @@ CliResult SimilarList(string[] arguments)
                 member.Ext.EscapeMarkup(),
                 label.EscapeMarkup(),
                 JoinFlags(
+                    member == group.Members[0] ? CliMarkup.FlagKeep : null,
                     member.TypeMismatch ? CliMarkup.FlagMismatch : null,
                     member.WebAsset ? CliMarkup.FlagWebAsset : null));
         }
@@ -715,7 +751,7 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
             max_distance = group.MaxDistance,
             count = group.Count,
             wasted_bytes = group.WastedBytes,
-            members = group.Members.Select(member => new
+            members = group.Members.Select((member, i) => new
             {
                 member.Path,
                 member.Name,
@@ -724,6 +760,8 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
                 phash = member.Phash,
                 member.ExifDate,
                 member.ExifCamera,
+                keeper = i == 0,
+                reasons = report.Reasons?.GetValueOrDefault(member.Path),
                 type_mismatch = member.TypeMismatch,
                 web_asset = member.WebAsset,
             }),
@@ -738,7 +776,7 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
             duration_spread_seconds = group.DurationSpreadSeconds,
             count = group.Count,
             wasted_bytes = group.WastedBytes,
-            members = group.Members.Select(member => new
+            members = group.Members.Select((member, i) => new
             {
                 member.Path,
                 member.Name,
@@ -748,6 +786,8 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
                 member.Resolution,
                 member.Codec,
                 vphash = member.Hashes,
+                keeper = i == 0,
+                reasons = videoReport.Reasons?.GetValueOrDefault(member.Path),
                 type_mismatch = member.TypeMismatch,
                 web_asset = member.WebAsset,
             }),
@@ -762,7 +802,7 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
             max_similarity = group.MaxSimilarity,
             count = group.Count,
             wasted_bytes = group.WastedBytes,
-            members = group.Members.Select(member => new
+            members = group.Members.Select((member, i) => new
             {
                 member.Path,
                 member.Name,
@@ -772,6 +812,8 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
                 author = member.Author,
                 year = member.Year,
                 words = member.Words,
+                keeper = i == 0,
+                reasons = bookReport.Reasons?.GetValueOrDefault(member.Path),
                 type_mismatch = member.TypeMismatch,
                 web_asset = member.WebAsset,
             }),
@@ -779,28 +821,30 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
     };
 }
 
-static object BuildNamesJson(NameReport report)
+static object BuildNamesJson(NameReport report, List<NameGroup> groups)
 {
     return new
     {
         generated_at = DateTimeOffset.UtcNow,
         stats = new
         {
-            groups = report.Groups.Count,
-            report.Files,
+            groups = groups.Count,
+            files = groups.Sum(g => g.Count),
         },
-        groups = report.Groups.Select(group => new
+        groups = groups.Select(group => new
         {
             @base = group.Base,
             ext = group.Ext,
             count = group.Count,
-            members = group.Members.Select(member => new
+            members = group.Members.Select((member, i) => new
             {
                 member.Path,
                 member.Name,
                 member.Ext,
                 file_type = member.FileType,
                 member.SizeBytes,
+                keeper = i == 0,
+                reasons = report.Reasons?.GetValueOrDefault(member.Path),
                 type_mismatch = member.TypeMismatch,
                 exact_dup = member.ExactDup,
                 web_asset = member.WebAsset,
@@ -809,35 +853,81 @@ static object BuildNamesJson(NameReport report)
     };
 }
 
-static object BuildJson(DupReport report)
+static object BuildJson(DupReport report, List<DupGroup> groups)
 {
     return new
     {
         generated_at = DateTimeOffset.UtcNow,
         stats = new
         {
-            report.Stats.Groups,
-            files = report.Stats.Files,
-            wasted_bytes = report.Stats.WastedBytes,
+            groups = groups.Count,
+            files = groups.Sum(g => g.Count),
+            wasted_bytes = groups.Sum(g => g.WastedBytes),
         },
-        groups = report.Groups.Select(group => new
+        groups = groups.Select(group => new
         {
             sha256 = group.Sha256Hex,
             size_bytes = group.SizeBytes,
             count = group.Count,
             wasted_bytes = group.WastedBytes,
-            members = group.Members.Select(member => new
+            members = group.Members.Select((member, i) => new
             {
                 member.Path,
                 member.Name,
                 member.Ext,
                 file_type = member.FileType,
                 member.SizeBytes,
+                keeper = i == 0,
+                reasons = report.Reasons?.GetValueOrDefault(member.Path),
                 type_mismatch = member.TypeMismatch,
                 web_asset = member.WebAsset,
             }),
         }),
     };
+}
+
+/// <summary>Merge config keeper rules with CLI overrides; null when nothing configured.</summary>
+static KeeperRules? BuildKeeperRules(AppConfig cfg, string[] arguments)
+{
+    List<string> roots = OptionValues(arguments, "--prefer-root");
+    string? prefer = OptionValue(arguments, "--prefer");
+    string? preferRes = OptionValue(arguments, "--prefer-res");
+    string? preferSize = OptionValue(arguments, "--prefer-size");
+    if (prefer is not null && prefer is not ("oldest" or "newest"))
+    {
+        prefer = "oldest";
+    }
+    var merged = new KeeperRules
+    {
+        PreferRoots = roots.Count > 0 ? roots : (cfg.Keeper?.PreferRoots ?? []),
+        PreferExts = cfg.Keeper?.PreferExts ?? [],
+        Prefer = prefer ?? cfg.Keeper?.Prefer,
+        PreferResolution = preferRes ?? cfg.Keeper?.PreferResolution,
+        PreferSize = preferSize ?? cfg.Keeper?.PreferSize,
+    };
+    return merged.IsEmpty ? null : merged;
+}
+
+/// <summary>--include/--exclude glob filters; null when absent.</summary>
+static PathFilter? BuildPathFilter(string[] arguments)
+{
+    var filter = new PathFilter(
+        OptionValues(arguments, "--include"), OptionValues(arguments, "--exclude"));
+    return filter.IsActive ? filter : null;
+}
+
+/// <summary>All values of a repeatable --opt (unlike OptionValue's first-hit).</summary>
+static List<string> OptionValues(string[] arguments, string name)
+{
+    var values = new List<string>();
+    for (int i = 0; i < arguments.Length - 1; i++)
+    {
+        if (arguments[i] == name)
+        {
+            values.Add(arguments[i + 1]);
+        }
+    }
+    return values;
 }
 
 static string JoinFlags(params string?[] parts)
@@ -922,6 +1012,7 @@ static class ExitCodes
 /// <summary>Spectre markup fragments: member flag tags, table columns, hash prefix width.</summary>
 static class CliMarkup
 {
+    public const string FlagKeep = "[green]keep[/]";
     public const string FlagMismatch = "[orange1]type_mismatch[/]";
     public const string FlagWebAsset = "[blue]web_asset[/]";
     public const string FlagExact = "[green]= exact[/]";

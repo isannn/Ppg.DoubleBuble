@@ -48,7 +48,7 @@ public sealed class DedupService(ICatalog catalog)
     internal static KeeperInput ToInput(DupMember m) =>
         new(m.Path, m.Ext, m.SizeBytes, m.MtimeTicks);
 
-    internal static Dictionary<string, IReadOnlyList<string>>? ReasonsOf(
+    public static Dictionary<string, IReadOnlyList<string>>? ReasonsOf(
         Dictionary<string, List<string>> reasons) =>
         reasons.Count == 0 ? null
             : reasons.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value);
