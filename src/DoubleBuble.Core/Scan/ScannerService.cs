@@ -136,6 +136,7 @@ public sealed class ScannerService
         Interlocked.Add(ref stats.DbMs,
             System.Diagnostics.Stopwatch.GetElapsedTime(missingStart).Milliseconds);
         stats.ElapsedMs = elapsed.ElapsedMilliseconds;
+        stats.Interrupted = aborted;
         ScanStats snapshot = stats.Snapshot();
         await _catalog.FinishScanAsync(scanId, snapshot,
             aborted ? ScanStatuses.Aborted : ScanStatuses.Ok, CancellationToken.None);
@@ -246,8 +247,9 @@ public sealed class ScannerService
         public long HashMs;
         public long DbMs;
         public long ElapsedMs;
+        public bool Interrupted;
 
         public ScanStats Snapshot() => new(Total, New, Changed, Unchanged, Missing, Errors,
-            TypeMismatch, WebAssets, HashedBytes, HashMs, DbMs, ElapsedMs);
+            TypeMismatch, WebAssets, HashedBytes, HashMs, DbMs, ElapsedMs, Interrupted);
     }
 }

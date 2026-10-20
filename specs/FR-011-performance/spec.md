@@ -40,12 +40,12 @@ files only at the end? correctness of partial scans must be pinned.
 
 ## Acceptance criteria
 
-- [ ] AC-1: `scan --benchmark` prints per-phase timings + rates
-- [ ] AC-2: interrupted scan (SIGINT-equivalent CancellationToken)
+- [x] AC-1: `scan --benchmark` prints per-phase timings + rates
+- [x] AC-2: interrupted scan (SIGINT-equivalent CancellationToken)
       leaves catalog consistent; next scan completes normally
-- [ ] AC-3: repeat scan rehashes 0 files; touch → rehashes all
-- [ ] AC-4: `--parallel N` visibly bounds hashing concurrency
-- [ ] AC-5: `dotnet test` green incl. interruption test
+- [x] AC-3: repeat scan rehashes 0 files; touch → rehashes all
+- [x] AC-4: `--parallel N` visibly bounds hashing concurrency
+- [x] AC-5: `dotnet test` green incl. interruption test
 
 ## Out of scope
 

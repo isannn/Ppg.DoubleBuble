@@ -17,7 +17,8 @@ public sealed record ActionableFile(FileStatus Status, bool IsWebAsset, byte[]? 
 public sealed record ScanStats(
     long Total = 0, long New = 0, long Changed = 0, long Unchanged = 0,
     long Missing = 0, long Errors = 0, long TypeMismatch = 0, long WebAssets = 0,
-    long HashedBytes = 0, long HashMs = 0, long DbMs = 0, long ElapsedMs = 0)
+    long HashedBytes = 0, long HashMs = 0, long DbMs = 0, long ElapsedMs = 0,
+    bool Interrupted = false)
 {
     /// <summary>Files walked per second of wall time.</summary>
     public double FilesPerSec => ElapsedMs > 0 ? Total * 1000.0 / ElapsedMs : 0;

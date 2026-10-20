@@ -31,7 +31,7 @@ try
         ["db", "init"] => DbRun(connectionString => Db.Init(connectionString), "init"),
         ["db", "migrate"] => DbRun(connectionString => Db.Migrate(connectionString), "migrate"),
         ["db", "status"] => DbStatus(),
-        ["scan"] => Scan(),
+        ["scan", ..] => Scan(command),
         ["dedup", "list", ..] => DedupList(command),
         ["names", ..] => NamesList(command),
         ["similar", ..] => SimilarList(command),
@@ -152,9 +152,20 @@ CliResult? SchemaError(string connectionString)
         : CliResult.Warn("schema is behind — run db migrate", ExitCodes.Failure);
 }
 
-CliResult Scan()
+CliResult Scan(string[] arguments)
 {
+    bool asJson = arguments.Contains("--json");
+    bool benchmark = arguments.Contains("--benchmark");
     AppConfig cfg = store.Load();
+    string? parallelText = OptionValue(arguments, "--parallel");
+    if (parallelText is not null)
+    {
+        if (!int.TryParse(parallelText, out int parallel) || parallel <= 0)
+        {
+            return CliResult.Usage($"bad --parallel: {parallelText}");
+        }
+        cfg.Parallelism = parallel;
+    }
     string connStr = cfg.ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
     if (cfg.Roots.Count == 0)
@@ -170,14 +181,19 @@ CliResult Scan()
     using var cts = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
-    var stopwatch = System.Diagnostics.Stopwatch.StartNew();
     ScanStats stats = new ScannerService(cfg, new PgCatalog(connStr), log)
         .RunAsync(cts.Token).GetAwaiter().GetResult();
-    stopwatch.Stop();
+
+    if (benchmark && asJson)
+    {
+        PrintScanJson(stats, cfg.Parallelism);
+        return stats.Interrupted ? CliResult.Warn("scan interrupted", ExitCodes.Ok) : CliResult.Ok;
+    }
 
     var table = new Table().Border(TableBorder.Rounded).Title("[bold]scan summary[/]");
     table.AddColumn("metric");
     table.AddColumn("count");
+    table.AddRow("status", stats.Interrupted ? "[orange1]interrupted[/]" : "[green]ok[/]");
     table.AddRow("total files", stats.Total.ToString());
     table.AddRow("new", $"[green]{stats.New}[/]");
     table.AddRow("changed", $"[yellow]{stats.Changed}[/]");
@@ -186,9 +202,45 @@ CliResult Scan()
     table.AddRow("type_mismatch", stats.TypeMismatch > 0 ? $"[orange1]{stats.TypeMismatch}[/]" : "0");
     table.AddRow("web_assets", stats.WebAssets > 0 ? $"[blue]{stats.WebAssets}[/]" : "0");
     table.AddRow("errors", stats.Errors > 0 ? $"[red]{stats.Errors}[/]" : "0");
-    table.AddRow("elapsed", stopwatch.Elapsed.ToString(@"mm\:ss"));
+    table.AddRow("elapsed", TimeSpan.FromMilliseconds(stats.ElapsedMs).ToString(@"mm\:ss"));
+    if (benchmark)
+    {
+        table.AddRow("parallelism", cfg.Parallelism.ToString());
+        table.AddRow("hashed bytes", stats.HashedBytes.ToString("N0"));
+        table.AddRow("hash phase", $"{stats.HashMs} ms");
+        table.AddRow("db phase", $"{stats.DbMs} ms");
+        table.AddRow("files/sec", stats.FilesPerSec.ToString("F1"));
+        table.AddRow("bytes/sec", stats.BytesPerSec.ToString("N0"));
+    }
     AnsiConsole.Write(table);
-    return CliResult.Ok;
+    return stats.Interrupted
+        ? CliResult.Warn("scan interrupted", ExitCodes.Ok)
+        : CliResult.Ok;
+}
+
+void PrintScanJson(ScanStats stats, int parallelism)
+{
+    var payload = new
+    {
+        status = stats.Interrupted ? "interrupted" : "ok",
+        total = stats.Total,
+        @new = stats.New,
+        changed = stats.Changed,
+        unchanged = stats.Unchanged,
+        missing = stats.Missing,
+        errors = stats.Errors,
+        type_mismatch = stats.TypeMismatch,
+        web_assets = stats.WebAssets,
+        hashed_bytes = stats.HashedBytes,
+        hash_ms = stats.HashMs,
+        db_ms = stats.DbMs,
+        elapsed_ms = stats.ElapsedMs,
+        parallelism,
+        files_per_sec = Math.Round(stats.FilesPerSec, 2),
+        bytes_per_sec = Math.Round(stats.BytesPerSec, 0),
+    };
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(payload,
+        new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
 }
 
 CliResult DedupList(string[] arguments)
