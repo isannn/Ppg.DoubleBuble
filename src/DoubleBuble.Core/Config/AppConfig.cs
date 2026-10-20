@@ -13,6 +13,11 @@ public sealed class AppConfig
     public bool WebAssets { get; set; } = true;
     /// <summary>Max Hamming distance (of 64 bits) for photo near-dup grouping.</summary>
     public int PhotoHashThreshold { get; set; } = 10;
+    /// <summary>Max per-slot Hamming distance for video frame-hash matching.</summary>
+    public int VideoHashThreshold { get; set; } = 10;
+    /// <summary>ffmpeg/ffprobe executables — names on PATH or absolute paths.</summary>
+    public string FfmpegPath { get; set; } = "ffmpeg";
+    public string FfprobePath { get; set; } = "ffprobe";
     public Dictionary<string, List<string>> Extensions { get; set; } = DefaultExtensions();
 
     /// <summary>PG connection string — from env only, never stored in json.</summary>

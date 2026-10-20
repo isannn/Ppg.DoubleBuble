@@ -2,6 +2,7 @@ using DoubleBuble.Core;
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Dedup;
 using DoubleBuble.Core.Phash;
+using DoubleBuble.Core.Video;
 
 namespace DoubleBuble.Tests;
 
@@ -40,6 +41,8 @@ public sealed class FakeCatalog : ICatalog
             // A re-scanned (changed) file is re-hashed — mirrors phash_at < updated_at.
             Phashes.Remove(file.Path);
             PhashAttempts.Remove(file.Path);
+            VideoPrints.Remove(file.Path);
+            VideoAttempts.Remove(file.Path);
         }
         return Task.CompletedTask;
     }
@@ -165,6 +168,60 @@ public sealed class FakeCatalog : ICatalog
                     file.Path, file.Name, file.Ext,
                     file.SizeBytes, file.MtimeTicks, saved.Hash,
                     saved.ExifDate, saved.ExifCamera,
+                    file.TypeMismatch, file.IsWebAsset);
+            })
+            .ToList();
+        return Task.FromResult(rows);
+    }
+
+    public readonly Dictionary<string, VideoPrint> VideoPrints = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Video paths already attempted — mirrors vphash_at.</summary>
+    public readonly HashSet<string> VideoAttempts = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<List<string>> LoadPendingVideoPathsAsync(int batchSize, CancellationToken ct = default)
+    {
+        List<string> paths = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && file.FileType == FileTypes.Video
+                && !VideoPrints.ContainsKey(file.Path)
+                && !VideoAttempts.Contains(file.Path))
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Take(batchSize)
+            .Select(file => file.Path)
+            .ToList();
+        return Task.FromResult(paths);
+    }
+
+    public Task SaveVideoPrintsAsync(IReadOnlyList<VideoPrint> prints, IReadOnlyList<string> failedPaths,
+        CancellationToken ct = default)
+    {
+        foreach (VideoPrint print in prints)
+        {
+            VideoPrints[print.Path] = print;
+            VideoAttempts.Add(print.Path);
+        }
+        foreach (string path in failedPaths)
+        {
+            VideoAttempts.Add(path);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<List<VideoRow>> LoadVideoRowsAsync(long minSize = 0, CancellationToken ct = default)
+    {
+        List<VideoRow> rows = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && file.FileType == FileTypes.Video
+                && file.SizeBytes >= minSize
+                && VideoPrints.ContainsKey(file.Path))
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(file =>
+            {
+                VideoPrint print = VideoPrints[file.Path];
+                return new VideoRow(
+                    file.Path, file.Name, file.Ext,
+                    file.SizeBytes, file.MtimeTicks,
+                    print.DurationSeconds, print.Resolution, print.Codec, print.Hashes,
                     file.TypeMismatch, file.IsWebAsset);
             })
             .ToList();

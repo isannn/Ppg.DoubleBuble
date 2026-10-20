@@ -18,3 +18,4 @@ bin/
 obj/
 *.user
 .vs/
+.devin/
