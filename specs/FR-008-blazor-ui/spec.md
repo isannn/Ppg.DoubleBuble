@@ -59,19 +59,19 @@ kept in-memory per session — file actions land in FR-009.
 
 ## Acceptance criteria
 
-- [ ] AC-1: `dotnet run` starts; `/` shows catalog totals and last
+- [x] AC-1: `dotnet run` starts; `/` shows catalog totals and last
        scan; `/duplicates` and `/similar` render real groups from
        `db_doublebuble`.
-- [ ] AC-2: Photo member rows show image thumbnails (from
+- [x] AC-2: Photo member rows show image thumbnails (from
        `_fixtures/photos`); video rows show meta; book rows show
        title/author.
-- [ ] AC-3: Checkboxes accumulate into `/selection`; "select all but
+- [x] AC-3: Checkboxes accumulate into `/selection`; "select all but
        first" leaves exactly one unmarked member per group.
-- [ ] AC-4: `/thumb` refuses paths outside configured roots (403/400)
+- [x] AC-4: `/thumb` refuses paths outside configured roots (403/400)
        and non-existent files (404).
-- [ ] AC-5: `dotnet test` stays green (UI covered by smoke-level
+- [x] AC-5: `dotnet test` stays green (UI covered by smoke-level
        service tests; razor components not unit-tested).
-- [ ] AC-6: README documents `dotnet run --project src/DoubleBuble.Web`.
+- [x] AC-6: README documents `dotnet run --project src/DoubleBuble.Web`.
 
 ## Out of scope
 

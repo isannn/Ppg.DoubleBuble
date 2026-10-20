@@ -1,0 +1,64 @@
+@page "/duplicates"
+@using DoubleBuble.Core.Catalog
+@using DoubleBuble.Core.Dedup
+@using DoubleBuble.Web.Components.Shared
+@inject ICatalog Catalog
+
+<PageTitle>DoubleBuble — duplicates</PageTitle>
+
+<h1>Exact duplicates</h1>
+
+@if (error is not null)
+{
+    <div class="db-error">Catalog unavailable: @error</div>
+}
+else if (report is null)
+{
+    <p><em>loading…</em></p>
+}
+else if (report.Groups.Count == 0)
+{
+    <p>No exact duplicates — run <code>scan</code> first.</p>
+}
+else
+{
+    <p>@report.Groups.Count groups · @report.Stats.Files files ·
+       wasted @DedupService.FormatBytes(report.Stats.WastedBytes)</p>
+
+    int index = 0;
+    foreach (DupGroup group in report.Groups)
+    {
+        index++;
+        <GroupCard Title="@($"#{index} {group.Count} × {DedupService.FormatBytes(group.SizeBytes)}")"
+                   Subtitle="@($"wasted {DedupService.FormatBytes(group.WastedBytes)}")"
+                   OrderedPaths="@group.Members.Select(m => m.Path).ToList()">
+            @foreach (DupMember m in group.Members)
+            {
+                <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes"
+                           ShowThumb="@(m.FileType == "photo")"
+                           TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
+                           Extra="@($"{m.Ext} · sha {group.Sha256Hex[..8]}")" />
+            }
+        </GroupCard>
+    }
+}
+
+@code {
+    private DupReport? report;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            List<DupRow> rows = await Catalog.LoadDuplicatesAsync();
+            var groups = DedupService.GroupRows(rows);
+            report = new DupReport(groups,
+                new DupStats(groups.Count, groups.Sum(g => g.Count), groups.Sum(g => g.WastedBytes)));
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

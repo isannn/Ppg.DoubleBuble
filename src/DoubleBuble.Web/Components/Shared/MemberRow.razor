@@ -1,0 +1,35 @@
+@using DoubleBuble.Core.Dedup
+@using DoubleBuble.Web.Services
+@inject SelectionState Selection
+
+<div class="db-member">
+    <input type="checkbox" checked="@Selection.Contains(Path)"
+           @onchange="_ => Selection.Toggle(Path)" />
+    @if (ShowThumb)
+    {
+        <img class="db-thumb" src="/thumb?path=@Uri.EscapeDataString(Path)" loading="lazy" alt="" />
+    }
+    <span class="db-path">@Path</span>
+    <span>@DedupService.FormatBytes(SizeBytes)</span>
+    @if (Extra is not null)
+    {
+        <span class="db-extra">@Extra</span>
+    }
+    @if (TypeMismatch)
+    {
+        <span class="db-badge db-badge-mismatch">type_mismatch</span>
+    }
+    @if (WebAsset)
+    {
+        <span class="db-badge db-badge-webasset">web_asset (protected)</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
+    [Parameter] public long SizeBytes { get; set; }
+    [Parameter] public bool ShowThumb { get; set; }
+    [Parameter] public bool TypeMismatch { get; set; }
+    [Parameter] public bool WebAsset { get; set; }
+    [Parameter] public string? Extra { get; set; }
+}
