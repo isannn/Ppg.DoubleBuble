@@ -1,0 +1,35 @@
+﻿@inherits LayoutComponentBase
+@using DoubleBuble.Web.Services
+@inject SelectionState Selection
+@implements IDisposable
+
+<header class="db-nav">
+    <a class="db-brand" href="/">DoubleBuble</a>
+    <a href="/duplicates">duplicates</a>
+    <a href="/similar">similar</a>
+    <a href="/selection">selection (@Selection.Count)</a>
+</header>
+
+<main class="db-main">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Selection.Changed += OnSelectionChanged;
+    }
+
+    private void OnSelectionChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Selection.Changed -= OnSelectionChanged;
+    }
+}
