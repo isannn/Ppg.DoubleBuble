@@ -1,0 +1,113 @@
+@page "/ops"
+@using DoubleBuble.Core.Actions
+@using DoubleBuble.Core.Catalog
+@using DoubleBuble.Core.Config
+@inject ICatalog Catalog
+@inject AppConfig Cfg
+
+<PageTitle>DoubleBuble — ops</PageTitle>
+
+<h1>Operation journal</h1>
+
+<p class="db-extra">
+    Append-only log of file actions. <code>undo</code> restores quarantined
+    files to their original paths — occupied slots are never overwritten.
+</p>
+
+@if (error is not null)
+{
+    <div class="db-error">Catalog unavailable: @error</div>
+}
+else if (ops is null)
+{
+    <p><em>loading…</em></p>
+}
+else if (ops.Count == 0)
+{
+    <p><em>No operations yet — quarantine actions appear here.</em></p>
+}
+else
+{
+    @foreach (OpSummary op in ops)
+    {
+        <div class="db-group">
+            <div class="db-group-head">
+                <strong>#@op.Id @op.Kind</strong>
+                <span class="db-badge @BadgeClass(op.Status)">@op.Status</span>
+                <span class="db-extra">@op.StartedAt.ToString("yyyy-MM-dd HH:mm")</span>
+                @if (CanUndo(op))
+                {
+                    <button class="db-btn" @onclick="() => UndoAsync(op.Id)"
+                            disabled="@busy">undo</button>
+                }
+            </div>
+            <table class="db-table">
+                <thead><tr><th>source</th><th>status</th><th>target / error</th></tr></thead>
+                <tbody>
+                @foreach (ActionItem item in op.Items)
+                {
+                    <tr>
+                        <td class="db-path">@item.Source</td>
+                        <td>@item.Status.ToString().ToLowerInvariant()</td>
+                        <td class="db-path">@(item.Error ?? item.Target ?? string.Empty)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<OpSummary>? ops;
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            ops = await Catalog.LoadOpsAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private static bool CanUndo(OpSummary op)
+    {
+        return op.Kind == "quarantine"
+            && op.Items.Any(i => i.Status == ItemStatus.Moved);
+    }
+
+    private async Task UndoAsync(long opId)
+    {
+        busy = true;
+        try
+        {
+            await QuarantineService.UndoAsync(Catalog, Cfg, opId);
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string BadgeClass(string status)
+    {
+        return status switch
+        {
+            "done" => "db-badge-ok",
+            "undone" => "db-badge-grey",
+            "failed" => "db-badge-err",
+            _ => "db-badge-warn",
+        };
+    }
+}

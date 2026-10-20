@@ -153,3 +153,26 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+.db-extra { color: #9aa4b2; font-size: 0.85rem; }
+
+.db-actionbar {
+    display: flex;
+    gap: 0.8rem;
+    align-items: center;
+    margin: 0.5rem 0 0.8rem;
+}
+
+.db-note {
+    border-left: 3px solid #2d4a7a;
+    padding: 0.3rem 0.7rem;
+    margin-bottom: 0.7rem;
+    background: #1b2230;
+}
+
+.db-btn-danger { border-color: #a04a4a; background: #5a2d2d; }
+.db-btn-danger:hover { background: #7a3a3a; }
+
+.db-badge-ok { background: #1d5a1d; color: #b9f6b9; }
+.db-badge-grey { background: #333; color: #aaa; }
+.db-badge-err { background: #6e1515; color: #ffb3b3; }
+.db-badge-warn { background: #7a4d00; color: #ffd28f; }

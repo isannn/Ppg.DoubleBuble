@@ -1,4 +1,5 @@
 ﻿using DoubleBuble.Core;
+using DoubleBuble.Core.Actions;
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Config;
 using DoubleBuble.Core.Dedup;
@@ -33,6 +34,10 @@ try
         ["dedup", "list", ..] => DedupList(command),
         ["names", ..] => NamesList(command),
         ["similar", ..] => SimilarList(command),
+        ["quarantine", ..] => QuarantineRun(command),
+        ["undo", ..] => UndoRun(command),
+        ["ops"] => OpsList(),
+        ["hardlink", ..] => HardlinkRun(command),
         _ => Usage(),
     };
 }
@@ -481,6 +486,204 @@ CliResult SimilarList(string[] arguments)
         + (bookFill.Extracted + bookFill.Failed > 0 ? $", books +{bookFill.Extracted}/-{bookFill.Failed}" : string.Empty)
         + ")");
     return CliResult.Ok;
+}
+
+/// <summary>quarantine &lt;path…&gt; [--apply] [--allow-web-assets] — move files into
+/// the quarantine root; dry-run by default.</summary>
+CliResult QuarantineRun(string[] arguments)
+{
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    bool apply = arguments.Contains("--apply");
+    bool allowWebAssets = arguments.Contains("--allow-web-assets");
+    List<string> paths = PositionalPaths(arguments);
+    if (paths.Count == 0)
+    {
+        return CliResult.Usage("no paths — quarantine <path…> [--apply] [--allow-web-assets]");
+    }
+
+    var catalog = new PgCatalog(connStr);
+    ActionPlan plan = QuarantineService.PlanAsync(catalog, cfg, paths, allowWebAssets)
+        .GetAwaiter().GetResult();
+    RenderPlan(plan, $"quarantine → {QuarantineService.ResolveRoot(cfg)}");
+
+    if (!apply)
+    {
+        return CliResult.Warn(
+            $"dry-run: {plan.OkCount} to quarantine, {plan.RefusedCount} refused — rerun with --apply");
+    }
+    if (plan.OkCount == 0)
+    {
+        return CliResult.Warn("nothing to quarantine");
+    }
+
+    OpSummary op = QuarantineService.ApplyAsync(catalog, cfg, plan).GetAwaiter().GetResult();
+    RenderOpResult(op);
+    return op.Status == "done"
+        ? CliResult.Info($"op #{op.Id} — done; `undo {op.Id}` to restore")
+        : CliResult.Warn($"op #{op.Id} — {op.Status}; see `ops` for details");
+}
+
+/// <summary>undo &lt;op-id&gt; — restore moved files by journal, never overwrites.</summary>
+CliResult UndoRun(string[] arguments)
+{
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    string? idText = arguments.Skip(1).FirstOrDefault(arg => !arg.StartsWith("--"));
+    if (!long.TryParse(idText, out long opId))
+    {
+        return CliResult.Usage("undo <op-id>");
+    }
+
+    var catalog = new PgCatalog(connStr);
+    OpSummary? op = QuarantineService.UndoAsync(catalog, cfg, opId).GetAwaiter().GetResult();
+    if (op is null)
+    {
+        return CliResult.Fail($"no such op: {opId}");
+    }
+    RenderOpResult(op);
+    int restored = op.Items.Count(item => item.Status == ItemStatus.Restored);
+    int skipped = op.Items.Count(item => item.Status == ItemStatus.Skipped);
+    return CliResult.Info($"op #{op.Id} — {restored} restored, {skipped} skipped");
+}
+
+/// <summary>ops — append-only journal of file actions.</summary>
+CliResult OpsList()
+{
+    string connStr = store.Load().ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    List<OpSummary> ops = new PgCatalog(connStr).LoadOpsAsync().GetAwaiter().GetResult();
+    if (ops.Count == 0)
+    {
+        return CliResult.Info("no operations yet");
+    }
+
+    var table = new Table().Border(TableBorder.Rounded).Title("[bold]operations[/]");
+    table.AddColumn("op");
+    table.AddColumn("kind");
+    table.AddColumn("status");
+    table.AddColumn("started");
+    table.AddColumn("items");
+    foreach (OpSummary op in ops)
+    {
+        string color = op.Status switch
+        {
+            "done" => "green",
+            "undone" => "grey",
+            "failed" => "red",
+            _ => "yellow",
+        };
+        table.AddRow($"#{op.Id}", op.Kind,
+            $"[{color}]{op.Status}[/]",
+            op.StartedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+            op.Items.Count.ToString());
+    }
+    AnsiConsole.Write(table);
+    return CliResult.Ok;
+}
+
+/// <summary>hardlink &lt;path…&gt; [--apply] — relink byte-identical dups to their keeper.</summary>
+CliResult HardlinkRun(string[] arguments)
+{
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    bool apply = arguments.Contains("--apply");
+    List<string> paths = PositionalPaths(arguments);
+    if (paths.Count == 0)
+    {
+        return CliResult.Usage("no paths — hardlink <path…> [--apply]");
+    }
+
+    var catalog = new PgCatalog(connStr);
+    ActionPlan plan = HardlinkService.PlanAsync(catalog, cfg, paths).GetAwaiter().GetResult();
+    RenderPlan(plan, "hardlink → keeper");
+
+    if (!apply)
+    {
+        return CliResult.Warn(
+            $"dry-run: {plan.OkCount} to link, {plan.RefusedCount} refused — rerun with --apply");
+    }
+    if (plan.OkCount == 0)
+    {
+        return CliResult.Warn("nothing to link");
+    }
+
+    OpSummary op = HardlinkService.ApplyAsync(catalog, cfg, plan).GetAwaiter().GetResult();
+    RenderOpResult(op);
+    return op.Status == "done"
+        ? CliResult.Info($"op #{op.Id} — linked")
+        : CliResult.Warn($"op #{op.Id} — {op.Status}");
+}
+
+/// <summary>Positional args: after the verb, skipping --flags and --opt value pairs.</summary>
+static List<string> PositionalPaths(string[] arguments)
+{
+    return arguments.Skip(1)
+        .Where(arg => !arg.StartsWith("--"))
+        .Select(Path.GetFullPath)
+        .ToList();
+}
+
+static void RenderPlan(ActionPlan plan, string action)
+{
+    var table = new Table().Border(TableBorder.Rounded).Title($"[bold]{action.EscapeMarkup()}[/]");
+    table.AddColumn("source");
+    table.AddColumn("target / reason");
+    foreach (ActionItem item in plan.Items)
+    {
+        string right = item.Status == ItemStatus.Refused
+            ? $"[red]refused:[/] {(item.Error ?? string.Empty).EscapeMarkup()}"
+            : item.Status == ItemStatus.Skipped
+                ? $"[grey]{(item.Error ?? "skipped").EscapeMarkup()}[/]"
+                : $"[green]{item.Target?.EscapeMarkup() ?? string.Empty}[/]";
+        table.AddRow(item.Source.EscapeMarkup(), right);
+    }
+    AnsiConsole.Write(table);
+}
+
+static void RenderOpResult(OpSummary op)
+{
+    var table = new Table().Border(TableBorder.Rounded)
+        .Title($"[bold]op #{op.Id} {op.Kind.EscapeMarkup()} — {op.Status.EscapeMarkup()}[/]");
+    table.AddColumn("source");
+    table.AddColumn("status");
+    table.AddColumn("target / error");
+    foreach (ActionItem item in op.Items)
+    {
+        string color = item.Status switch
+        {
+            ItemStatus.Moved or ItemStatus.Linked or ItemStatus.Restored => "green",
+            ItemStatus.Failed or ItemStatus.Refused => "red",
+            _ => "grey",
+        };
+        table.AddRow(item.Source.EscapeMarkup(),
+            $"[{color}]{item.Status.ToString().ToLowerInvariant()}[/]",
+            (item.Error ?? item.Target ?? string.Empty).EscapeMarkup());
+    }
+    AnsiConsole.Write(table);
 }
 
 static string FormatDuration(double seconds)

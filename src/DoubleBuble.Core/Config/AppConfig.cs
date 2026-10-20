@@ -17,6 +17,9 @@ public sealed class AppConfig
     public int VideoHashThreshold { get; set; } = 10;
     /// <summary>Min estimated Jaccard similarity (0..1) for book near-dup matching.</summary>
     public double BookSimThreshold { get; set; } = 0.5;
+    /// <summary>Quarantine target root — files are moved here, never deleted.
+    /// Auto-excluded from scans. Default: %LOCALAPPDATA%/DoubleBuble/quarantine.</summary>
+    public string? QuarantineRoot { get; set; }
     /// <summary>ffmpeg/ffprobe executables — names on PATH or absolute paths.</summary>
     public string FfmpegPath { get; set; } = "ffmpeg";
     public string FfprobePath { get; set; } = "ffprobe";
