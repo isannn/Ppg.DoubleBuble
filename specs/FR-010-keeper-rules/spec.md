@@ -1,6 +1,6 @@
 # FR-010: Original-selection rules — keeper scoring, preferences, filters
 
-Status: Approved
+Status: Done
 
 ## Description
 
