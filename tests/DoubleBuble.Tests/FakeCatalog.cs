@@ -78,6 +78,41 @@ public sealed class FakeCatalog : ICatalog
         return Task.FromResult((long)missed.Count);
     }
 
+    public Task<List<OrphanRoot>> LoadOrphanRootsAsync(IReadOnlyList<string> activeRoots, CancellationToken ct = default)
+    {
+        var orphans = Files.Values
+            .Where(file => !activeRoots.Contains(file.Root, StringComparer.OrdinalIgnoreCase))
+            .GroupBy(file => file.Root, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new OrphanRoot(group.Key, group.Count(), group.Sum(file => file.SizeBytes)))
+            .OrderBy(root => root.Root, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return Task.FromResult(orphans);
+    }
+
+    public Task<long> MarkOrphansMissingAsync(IReadOnlyList<string> roots, CancellationToken ct = default)
+    {
+        var marked = Files.Values
+            .Where(file => roots.Contains(file.Root, StringComparer.OrdinalIgnoreCase)
+                && file.Status != FileStatus.Missing)
+            .ToList();
+        foreach (FileRecord file in marked)
+        {
+            Files[file.Path] = file with { Status = FileStatus.Missing };
+        }
+        return Task.FromResult((long)marked.Count);
+    }
+
+    public Task<long> PruneMissingAsync(CancellationToken ct = default)
+    {
+        var pruned = Files.Values.Where(file => file.Status == FileStatus.Missing)
+            .Select(file => file.Path).ToList();
+        foreach (string path in pruned)
+        {
+            Files.Remove(path);
+        }
+        return Task.FromResult((long)pruned.Count);
+    }
+
     public Task LogErrorAsync(long scanId, string path, string message, CancellationToken ct = default)
     {
         Errors.Add((path, message));

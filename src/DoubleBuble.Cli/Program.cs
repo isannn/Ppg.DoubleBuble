@@ -38,6 +38,7 @@ try
         ["quarantine", ..] => QuarantineRun(command),
         ["undo", ..] => UndoRun(command),
         ["ops"] => OpsList(),
+        ["catalog", "purge", ..] => CatalogPurge(command),
         ["hardlink", ..] => HardlinkRun(command),
         _ => Usage(),
     };
@@ -113,6 +114,21 @@ CliResult RootsRemove(AppConfigStore configStore, string path)
     }
 
     configStore.SaveRoots(cfg.Roots);
+    string? connStr = cfg.ConnectionString;
+    if (connStr is not null)
+    {
+        var catalog = new PgCatalog(connStr);
+        List<OrphanRoot> orphans = catalog.LoadOrphanRootsAsync(cfg.Roots)
+            .GetAwaiter().GetResult()
+            .Where(root => string.Equals(root.Root, fullPath, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        long remaining = orphans.Sum(root => root.Files);
+        if (remaining > 0)
+        {
+            AnsiConsole.MarkupLine(
+                $"[grey]hint: {remaining} catalog rows remain — run \"catalog purge\" to clean[/]");
+        }
+    }
     return CliResult.Info("removed");
 }
 
@@ -241,6 +257,74 @@ void PrintScanJson(ScanStats stats, int parallelism)
     };
     Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(payload,
         new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+}
+
+CliResult CatalogPurge(string[] arguments)
+{
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    bool apply = arguments.Contains("--apply");
+    bool prune = arguments.Contains("--prune");
+    bool asJson = arguments.Contains("--json");
+
+    var catalog = new PgCatalog(connStr);
+    List<OrphanRoot> orphans = catalog.LoadOrphanRootsAsync(cfg.Roots)
+        .GetAwaiter().GetResult();
+
+    if (orphans.Count == 0)
+    {
+        if (asJson)
+        {
+            Console.WriteLine("""{"roots":[],"marked":0,"pruned":0}""");
+            return CliResult.Ok;
+        }
+        return CliResult.Warn("catalog is clean — no orphan roots", ExitCodes.Ok);
+    }
+
+    long pruned = 0;
+    long marked = 0;
+    if (apply)
+    {
+        pruned = prune ? catalog.PruneMissingAsync().GetAwaiter().GetResult() : 0;
+        marked = catalog.MarkOrphansMissingAsync(
+            orphans.Select(root => root.Root).ToList()).GetAwaiter().GetResult();
+    }
+
+    if (asJson)
+    {
+        var payload = new
+        {
+            roots = orphans.Select(root => new { root.Root, root.Files, root.Bytes }),
+            marked,
+            pruned,
+        };
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(payload,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        return CliResult.Ok;
+    }
+
+    var table = new Table().Border(TableBorder.Rounded)
+        .Title($"[bold]orphan roots{(apply ? "" : " — dry-run")}[/]");
+    table.AddColumn("root");
+    table.AddColumn("files");
+    table.AddColumn("size");
+    foreach (OrphanRoot root in orphans)
+    {
+        table.AddRow(root.Root, root.Files.ToString("N0"), DedupService.FormatBytes(root.Bytes));
+    }
+    AnsiConsole.Write(table);
+    if (!apply)
+    {
+        return CliResult.Warn("dry-run — pass --apply to mark orphans missing", ExitCodes.Ok);
+    }
+    return CliResult.Warn(
+        $"marked {marked} rows missing" + (prune ? $", pruned {pruned}" : ""), ExitCodes.Ok);
 }
 
 CliResult DedupList(string[] arguments)
