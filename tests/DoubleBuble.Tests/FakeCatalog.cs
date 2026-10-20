@@ -87,6 +87,8 @@ public sealed class FakeCatalog : ICatalog
     {
         Finished = stats;
         FinishStatus = status;
+        LastScan = new ScanSummary(scanId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, status,
+            stats.Total, stats.New, stats.Changed, stats.Errors, stats.WebAssets);
         return Task.CompletedTask;
     }
 
@@ -284,4 +286,17 @@ public sealed class FakeCatalog : ICatalog
             .ToList();
         return Task.FromResult(rows);
     }
+
+    public Task<CatalogStats> LoadStatsAsync(CancellationToken ct = default)
+    {
+        List<TypeStat> types = Files.Values
+            .GroupBy(file => (file.FileType, file.Status))
+            .Select(group => new TypeStat(group.Key.FileType, group.Key.Status,
+                group.Count(), group.Sum(file => file.SizeBytes)))
+            .ToList();
+        return Task.FromResult(new CatalogStats(types, LastScan));
+    }
+
+    /// <summary>Last finished scan summary — set by FinishScanAsync.</summary>
+    public ScanSummary? LastScan { get; private set; }
 }

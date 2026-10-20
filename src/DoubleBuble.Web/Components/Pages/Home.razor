@@ -1,0 +1,70 @@
+﻿@page "/"
+@using DoubleBuble.Core.Catalog
+@inject ICatalog Catalog
+
+<PageTitle>DoubleBuble — dashboard</PageTitle>
+
+<h1>Catalog</h1>
+
+@if (error is not null)
+{
+    <div class="db-error">Catalog unavailable: @error</div>
+}
+else if (stats is null)
+{
+    <p><em>loading…</em></p>
+}
+else
+{
+    <table class="db-table">
+        <thead><tr><th>type</th><th>status</th><th>files</th><th>size</th></tr></thead>
+        <tbody>
+        @foreach (TypeStat row in stats.Types)
+        {
+            <tr>
+                <td>@row.FileType</td>
+                <td>@row.Status.ToString().ToLowerInvariant()</td>
+                <td class="db-num">@row.Count</td>
+                <td class="db-num">@FormatBytes(row.SizeBytes)</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+
+    @if (stats.LastScan is not null)
+    {
+        <h2>Last scan</h2>
+        <table class="db-table">
+            <tbody>
+                <tr><td>scan #@stats.LastScan.Id</td><td>@stats.LastScan.Status</td></tr>
+                <tr><td>started</td><td>@stats.LastScan.StartedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</td></tr>
+                <tr><td>total / new / changed</td>
+                    <td class="db-num">@stats.LastScan.TotalFiles / @stats.LastScan.NewFiles / @stats.LastScan.ChangedFiles</td></tr>
+                <tr><td>errors</td><td class="db-num">@stats.LastScan.Errors</td></tr>
+                <tr><td>web assets</td><td class="db-num">@stats.LastScan.WebAssets</td></tr>
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private CatalogStats? stats;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            stats = await Catalog.LoadStatsAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        return DoubleBuble.Core.Dedup.DedupService.FormatBytes(bytes);
+    }
+}

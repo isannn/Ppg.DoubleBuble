@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DoubleBuble.Core\DoubleBuble.Core.csproj" />
+    <ProjectReference Include="..\..\src\DoubleBuble.Web\DoubleBuble.Web.csproj" />
   </ItemGroup>
 
 </Project>

@@ -135,6 +135,19 @@ public sealed class PgCatalog : ICatalog
     private const string FailBookSigSql =
         "update files set bsig_at=now() where path=@Path";
 
+    private const string StatsTypesSql = """
+        select file_type, status, count(*) as cnt, coalesce(sum(size_bytes),0) as bytes
+        from files
+        group by file_type, status
+        order by file_type, status
+        """;
+
+    private const string StatsScanSql = """
+        select id, started_at, finished_at, status, total_files,
+               new_files, changed_files, errors, web_assets
+        from scans order by id desc limit 1
+        """;
+
     private const string LoadBookRowsSql = """
         select path, name, ext, size_bytes, mtime_ticks,
                book_title, book_author, book_year, book_words, bsig,
@@ -407,6 +420,45 @@ public sealed class PgCatalog : ICatalog
                 row.book_title, row.book_author, row.book_year, row.book_words, row.bsig,
                 row.type_mismatch, row.is_web_asset))
             .ToList();
+    }
+
+    public async Task<CatalogStats> LoadStatsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<TypeStatRow> typeRows = await conn.QueryAsync<TypeStatRow>(
+            new CommandDefinition(StatsTypesSql, cancellationToken: ct));
+        IEnumerable<ScanSummaryRow> scanRows = await conn.QueryAsync<ScanSummaryRow>(
+            new CommandDefinition(StatsScanSql, cancellationToken: ct));
+        var types = typeRows
+            .Select(row => new TypeStat(row.file_type, Enum.Parse<FileStatus>(row.status, ignoreCase: true),
+                row.cnt, row.bytes))
+            .ToList();
+        ScanSummary? scan = scanRows.Select(row => new ScanSummary(
+            row.id, row.started_at, row.finished_at, row.status,
+            row.total_files, row.new_files, row.changed_files, row.errors, row.web_assets))
+            .FirstOrDefault();
+        return new CatalogStats(types, scan);
+    }
+
+    private sealed class TypeStatRow
+    {
+        public string file_type { get; set; } = string.Empty;
+        public string status { get; set; } = string.Empty;
+        public long cnt { get; set; }
+        public long bytes { get; set; }
+    }
+
+    private sealed class ScanSummaryRow
+    {
+        public long id { get; set; }
+        public DateTimeOffset started_at { get; set; }
+        public DateTimeOffset? finished_at { get; set; }
+        public string status { get; set; } = string.Empty;
+        public int total_files { get; set; }
+        public int new_files { get; set; }
+        public int changed_files { get; set; }
+        public int errors { get; set; }
+        public int web_assets { get; set; }
     }
 
     private sealed class BookMemberRow

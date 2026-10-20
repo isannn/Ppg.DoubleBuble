@@ -1,0 +1,26 @@
+@using DoubleBuble.Web.Services
+@inject SelectionState Selection
+
+<div class="db-group">
+    <div class="db-group-head">
+        <strong>@Title</strong>
+        @if (Subtitle is not null)
+        {
+            <span class="db-extra">@Subtitle</span>
+        }
+        <button class="db-btn" @onclick="SelectAllButFirst">select all but first</button>
+    </div>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<string> OrderedPaths { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+
+    private void SelectAllButFirst()
+    {
+        Selection.SelectAllButFirst(OrderedPaths);
+    }
+}
