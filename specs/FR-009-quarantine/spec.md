@@ -1,6 +1,6 @@
 # FR-009: Quarantine actions — dry-run, journal, undo, hardlinks
 
-Status: Draft
+Status: Approved
 
 ## Description
 

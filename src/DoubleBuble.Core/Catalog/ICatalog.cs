@@ -11,6 +11,9 @@ public sealed record FileRecord(
 /// <summary>Known catalog entry for diff: size+mtime+sha256.</summary>
 public sealed record KnownFile(long SizeBytes, long MtimeTicks, byte[]? Sha256, FileStatus Status);
 
+/// <summary>Catalog row validated for file actions (quarantine/hardlink).</summary>
+public sealed record ActionableFile(FileStatus Status, bool IsWebAsset, byte[]? Sha256);
+
 public sealed record ScanStats(
     long Total = 0, long New = 0, long Changed = 0, long Unchanged = 0,
     long Missing = 0, long Errors = 0, long TypeMismatch = 0, long WebAssets = 0);
@@ -71,4 +74,20 @@ public interface ICatalog
     Task<List<Books.BookRow>> LoadBookRowsAsync(long minSize = 0, CancellationToken ct = default);
     /// <summary>Dashboard stats: per-type counts/bytes + latest scan summary.</summary>
     Task<CatalogStats> LoadStatsAsync(CancellationToken ct = default);
+    /// <summary>Action validation rows for the given paths (missing → absent).</summary>
+    Task<Dictionary<string, ActionableFile>> LoadActionableAsync(IReadOnlyList<string> paths,
+        CancellationToken ct = default);
+    /// <summary>Insert operation + item rows (in given order); returns op id + item ids
+    /// aligned with the input list.</summary>
+    Task<(long OpId, IReadOnlyList<long> ItemIds)> InsertOperationAsync(
+        Actions.ActionKind kind, IReadOnlyList<Actions.ActionItem> items,
+        CancellationToken ct = default);
+    /// <summary>Persist an item's final status/target/error.</summary>
+    Task UpdateItemAsync(long itemId, Actions.ActionItem item, CancellationToken ct = default);
+    /// <summary>Close an operation with a final status.</summary>
+    Task FinishOperationAsync(long opId, Actions.OpStatus status, CancellationToken ct = default);
+    /// <summary>All operations newest-first, with items (for `ops` / UI journal).</summary>
+    Task<List<Actions.OpSummary>> LoadOpsAsync(CancellationToken ct = default);
+    /// <summary>One operation with items (for undo).</summary>
+    Task<Actions.OpSummary?> LoadOpAsync(long opId, CancellationToken ct = default);
 }

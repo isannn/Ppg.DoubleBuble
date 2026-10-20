@@ -440,6 +440,153 @@ public sealed class PgCatalog : ICatalog
         return new CatalogStats(types, scan);
     }
 
+    private const string LoadActionableSql =
+        "select path, status, is_web_asset, sha256 from files where path = any(@paths)";
+
+    private const string InsertOpSql =
+        "insert into operations(kind) values(@kind) returning id";
+
+    private const string InsertItemSql =
+        "insert into operation_items(op_id, source_path, target_path, kind, status, error) " +
+        "values(@opId, @source, @target, @kind, @status, @error) returning id";
+
+    private const string UpdateItemSql =
+        "update operation_items set target_path=@target, status=@status, error=@error where id=@id";
+
+    private const string FinishOpSql =
+        "update operations set finished_at=now(), status=@status where id=@id";
+
+    private const string LoadOpsSql =
+        "select id, kind, status, started_at, finished_at from operations order by id desc";
+
+    private const string LoadOpSql =
+        "select id, kind, status, started_at, finished_at from operations where id=@id";
+
+    private const string LoadItemsSql =
+        "select id, source_path, target_path, status, error from operation_items where op_id=@opId order by id";
+
+    public async Task<Dictionary<string, ActionableFile>> LoadActionableAsync(
+        IReadOnlyList<string> paths, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<ActionableRow> rows = await conn.QueryAsync<ActionableRow>(
+            new CommandDefinition(LoadActionableSql, new { paths = paths.ToArray() }, cancellationToken: ct));
+        return rows.ToDictionary(
+            row => row.path,
+            row => new ActionableFile(
+                Enum.Parse<FileStatus>(row.status, ignoreCase: true), row.is_web_asset, row.sha256));
+    }
+
+    public async Task<(long OpId, IReadOnlyList<long> ItemIds)> InsertOperationAsync(
+        Actions.ActionKind kind, IReadOnlyList<Actions.ActionItem> items,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        long opId = await conn.ExecuteScalarAsync<long>(
+            new CommandDefinition(InsertOpSql,
+                new { kind = kind.ToString().ToLowerInvariant() }, cancellationToken: ct));
+        var ids = new List<long>(items.Count);
+        foreach (Actions.ActionItem item in items)
+        {
+            long itemId = await conn.ExecuteScalarAsync<long>(
+                new CommandDefinition(InsertItemSql,
+                    new
+                    {
+                        opId,
+                        source = item.Source,
+                        target = item.Target,
+                        kind = kind.ToString().ToLowerInvariant(),
+                        status = item.Status.ToString().ToLowerInvariant(),
+                        error = item.Error,
+                    },
+                    cancellationToken: ct));
+            ids.Add(itemId);
+        }
+        return (opId, ids);
+    }
+
+    public async Task UpdateItemAsync(long itemId, Actions.ActionItem item,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(UpdateItemSql,
+            new
+            {
+                id = itemId,
+                target = item.Target,
+                status = item.Status.ToString().ToLowerInvariant(),
+                error = item.Error,
+            },
+            cancellationToken: ct));
+    }
+
+    public async Task FinishOperationAsync(long opId, Actions.OpStatus status,
+        CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(FinishOpSql,
+            new { id = opId, status = status.ToString().ToLowerInvariant() }, cancellationToken: ct));
+    }
+
+    public async Task<List<Actions.OpSummary>> LoadOpsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<OpRow> ops = await conn.QueryAsync<OpRow>(
+            new CommandDefinition(LoadOpsSql, cancellationToken: ct));
+        var result = new List<Actions.OpSummary>();
+        foreach (OpRow op in ops)
+        {
+            result.Add(await LoadOpItemsAsync(conn, op, ct));
+        }
+        return result;
+    }
+
+    public async Task<Actions.OpSummary?> LoadOpAsync(long opId, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        OpRow? op = await conn.QueryFirstOrDefaultAsync<OpRow>(
+            new CommandDefinition(LoadOpSql, new { id = opId }, cancellationToken: ct));
+        return op is null ? null : await LoadOpItemsAsync(conn, op, ct);
+    }
+
+    private static async Task<Actions.OpSummary> LoadOpItemsAsync(
+        NpgsqlConnection conn, OpRow op, CancellationToken ct)
+    {
+        IEnumerable<ItemRow> rows = await conn.QueryAsync<ItemRow>(
+            new CommandDefinition(LoadItemsSql, new { opId = op.id }, cancellationToken: ct));
+        var items = rows.Select(row => new Actions.ActionItem(
+            row.source_path, row.target_path,
+            Enum.Parse<Actions.ItemStatus>(row.status, ignoreCase: true), row.error)
+        { Id = row.id }).ToList();
+        return new Actions.OpSummary(op.id, op.kind, op.status, op.started_at, op.finished_at, items);
+    }
+
+    private sealed class ActionableRow
+    {
+        public string path { get; set; } = string.Empty;
+        public string status { get; set; } = string.Empty;
+        public bool is_web_asset { get; set; }
+        public byte[]? sha256 { get; set; }
+    }
+
+    private sealed class OpRow
+    {
+        public long id { get; set; }
+        public string kind { get; set; } = string.Empty;
+        public string status { get; set; } = string.Empty;
+        public DateTimeOffset started_at { get; set; }
+        public DateTimeOffset? finished_at { get; set; }
+    }
+
+    private sealed class ItemRow
+    {
+        public long id { get; set; }
+        public string source_path { get; set; } = string.Empty;
+        public string? target_path { get; set; }
+        public string status { get; set; } = string.Empty;
+        public string? error { get; set; }
+    }
+
     private sealed class TypeStatRow
     {
         public string file_type { get; set; } = string.Empty;

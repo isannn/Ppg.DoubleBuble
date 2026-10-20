@@ -12,3 +12,8 @@
       --book-threshold = Jaccard ≥ P percent (books, default 50)
 options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
 PG: env DOUBLEBUBLE__ConnectionString
+  quarantine <path…> [--apply] [--allow-web-assets]
+    — move files into the quarantine root (never deletes); dry-run unless --apply
+  undo <op-id> — restore files moved by an operation (never overwrites)
+  ops — operation journal (append-only)
+  hardlink <path…> [--apply] — relink byte-identical dups to one keeper (NTFS)
