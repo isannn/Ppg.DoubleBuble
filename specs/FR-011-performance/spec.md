@@ -1,6 +1,6 @@
 # FR-011: Performance — scan throughput, incremental correctness, resume
 
-Status: Approved
+Status: Done
 
 ## Description
 
