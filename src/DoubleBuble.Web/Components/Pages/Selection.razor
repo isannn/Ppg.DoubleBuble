@@ -1,0 +1,35 @@
+@page "/selection"
+@using DoubleBuble.Web.Services
+@inject SelectionState Sel
+
+<PageTitle>DoubleBuble — selection</PageTitle>
+
+<h1>Selection (@Sel.Count)</h1>
+
+<p class="db-extra">
+    Files marked for review. Selection lives in this browser session —
+    destructive actions land in FR-009 (quarantine + dry-run + undo).
+</p>
+
+@if (Sel.Count == 0)
+{
+    <p><em>Nothing selected — tick files in
+        <a href="/duplicates">duplicates</a> or <a href="/similar">similar</a>.</em></p>
+}
+else
+{
+    <button class="db-btn" @onclick="Sel.Clear">clear all</button>
+    <table class="db-table">
+        <thead><tr><th></th><th>path</th></tr></thead>
+        <tbody>
+        @foreach (string path in Sel.Snapshot())
+        {
+            <tr>
+                <td><input type="checkbox" checked
+                           @onchange="_ => Sel.Toggle(path)" /></td>
+                <td class="db-path">@path</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

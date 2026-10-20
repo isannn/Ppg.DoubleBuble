@@ -1,0 +1,113 @@
+@page "/similar"
+@using DoubleBuble.Core.Books
+@using DoubleBuble.Core.Catalog
+@using DoubleBuble.Core.Config
+@using DoubleBuble.Core.Dedup
+@using DoubleBuble.Core.Phash
+@using DoubleBuble.Core.Video
+@using DoubleBuble.Web.Components.Shared
+@inject ICatalog Catalog
+@inject AppConfig Config
+
+<PageTitle>DoubleBuble — similar</PageTitle>
+
+<h1>Near-duplicates</h1>
+
+@if (error is not null)
+{
+    <div class="db-error">Catalog unavailable: @error</div>
+}
+else if (photos is null || videos is null || books is null)
+{
+    <p><em>loading…</em></p>
+}
+else
+{
+    <h2>Photos (@photos.Groups.Count)</h2>
+    int pi = 0;
+    foreach (SimGroup group in photos.Groups)
+    {
+        pi++;
+        <GroupCard Title="@($"P{pi} · {group.Count} photos · dist {group.MaxDistance}")"
+                   Subtitle="@($"wasted {DedupService.FormatBytes(group.WastedBytes)}")"
+                   OrderedPaths="@group.Members.Select(m => m.Path).ToList()">
+            @foreach (PhotoRow m in group.Members)
+            {
+                <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes" ShowThumb="true"
+                           TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
+                           Extra="@MemberDate(m)" />
+            }
+        </GroupCard>
+    }
+
+    <h2>Videos (@videos.Groups.Count)</h2>
+    int vi = 0;
+    foreach (VideoGroup group in videos.Groups)
+    {
+        vi++;
+        <GroupCard Title="@($"V{vi} · {group.Count} videos · slot dist {group.MaxSlotDistance}")"
+                   Subtitle="@($"dur spread {group.DurationSpreadSeconds:F1}s · wasted {DedupService.FormatBytes(group.WastedBytes)}")"
+                   OrderedPaths="@group.Members.Select(m => m.Path).ToList()">
+            @foreach (VideoRow m in group.Members)
+            {
+                <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes"
+                           TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
+                           Extra="@($"{m.Resolution} {m.Codec} {FormatDur(m.DurationSeconds)}")" />
+            }
+        </GroupCard>
+    }
+
+    <h2>Books (@books.Groups.Count)</h2>
+    int bi = 0;
+    foreach (BookGroup group in books.Groups)
+    {
+        bi++;
+        <GroupCard Title="@($"B{bi} · {group.Count} books · sim {group.MaxSimilarity:P0}")"
+                   Subtitle="@($"wasted {DedupService.FormatBytes(group.WastedBytes)}")"
+                   OrderedPaths="@group.Members.Select(m => m.Path).ToList()">
+            @foreach (BookRow m in group.Members)
+            {
+                string label = m.Title is null ? m.Ext
+                    : $"{m.Ext} · {(m.Author is null ? m.Title : m.Author + " — " + m.Title)}";
+                <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes"
+                           TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
+                           Extra="@label" />
+            }
+        </GroupCard>
+    }
+}
+
+@code {
+    private SimReport? photos;
+    private VideoReport? videos;
+    private BookReport? books;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            List<PhotoRow> photoRows = await Catalog.LoadPhotoRowsAsync();
+            photos = SimilarityService.BuildReport(photoRows, Config.PhotoHashThreshold);
+            List<VideoRow> videoRows = await Catalog.LoadVideoRowsAsync();
+            videos = VideoSimilarityService.BuildVideoReport(videoRows, Config.VideoHashThreshold);
+            List<BookRow> bookRows = await Catalog.LoadBookRowsAsync();
+            books = BookSimilarityService.BuildBookReport(bookRows, Config.BookSimThreshold);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private static string MemberDate(PhotoRow m)
+    {
+        return (m.ExifDate ?? new DateTimeOffset(new DateTime(m.MtimeTicks, DateTimeKind.Utc)))
+            .ToString("yyyy-MM-dd");
+    }
+
+    private static string FormatDur(double s)
+    {
+        return TimeSpan.FromSeconds(s).ToString(@"hh\:mm\:ss");
+    }
+}
