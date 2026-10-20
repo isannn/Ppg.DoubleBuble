@@ -64,16 +64,16 @@ they feed the future review UI (FR-008) and selection rules (FR-010).
 
 ## Acceptance criteria
 
-- [ ] AC-1: Scan a fixture dir, run `similar` → a 1920px JPEG and its
+- [x] AC-1: Scan a fixture dir, run `similar` → a 1920px JPEG and its
        800px recompressed copy form one group; unrelated photos do not.
-- [ ] AC-2: `--threshold 0` behaves like exact visual match; high
+- [x] AC-2: `--threshold 0` behaves like exact visual match; high
        threshold merges more — counter shown in output respects it.
-- [ ] AC-3: Second `similar` run does not re-decode files (phash cache
+- [x] AC-3: Second `similar` run does not re-decode files (phash cache
        hit); `phash_at` populated.
-- [ ] AC-4: `dedup list` unchanged; `similar --json` parses and carries
+- [x] AC-4: `dedup list` unchanged; `similar --json` parses and carries
        `phash`, `exif_date`, `web_asset` flags.
-- [ ] AC-5: A corrupt `.jpg` is skipped with a warning, pass completes.
-- [ ] AC-6: `dotnet test` green: hash determinism, resize-invariance,
+- [x] AC-5: A corrupt `.jpg` is skipped with a warning, pass completes.
+- [x] AC-6: `dotnet test` green: hash determinism, resize-invariance,
        threshold edges, union-find grouping, corrupt-file path.
 
 ## Out of scope
