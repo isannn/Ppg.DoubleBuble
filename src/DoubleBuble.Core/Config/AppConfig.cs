@@ -11,6 +11,8 @@ public sealed class AppConfig
     public bool HashOther { get; set; }
     /// <summary>Detect saved-web-page satellite folders (page_files/ next to page.html).</summary>
     public bool WebAssets { get; set; } = true;
+    /// <summary>Max Hamming distance (of 64 bits) for photo near-dup grouping.</summary>
+    public int PhotoHashThreshold { get; set; } = 10;
     public Dictionary<string, List<string>> Extensions { get; set; } = DefaultExtensions();
 
     /// <summary>PG connection string — from env only, never stored in json.</summary>
