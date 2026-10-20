@@ -39,6 +39,7 @@ public sealed class ScannerService
 
     public async Task<ScanStats> RunAsync(CancellationToken ct = default)
     {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         long scanId = await _catalog.BeginScanAsync(ct);
         var stats = new MutableStats();
         var channel = Channel.CreateBounded<Result>(
@@ -51,6 +52,7 @@ public sealed class ScannerService
             var touches = new List<string>();
             await foreach (Result result in channel.Reader.ReadAllAsync(CancellationToken.None))
             {
+                long dbStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 switch (result)
                 {
                     case Result.Upsert upsert:
@@ -74,8 +76,11 @@ public sealed class ScannerService
                     await _catalog.TouchAsync(touches, scanId);
                     touches.Clear();
                 }
+                Interlocked.Add(ref stats.DbMs,
+                    System.Diagnostics.Stopwatch.GetElapsedTime(dbStart).Milliseconds);
             }
 
+            long tailStart = System.Diagnostics.Stopwatch.GetTimestamp();
             if (upserts.Count > 0)
             {
                 await _catalog.UpsertAsync(upserts, scanId);
@@ -84,6 +89,8 @@ public sealed class ScannerService
             {
                 await _catalog.TouchAsync(touches, scanId);
             }
+            Interlocked.Add(ref stats.DbMs,
+                System.Diagnostics.Stopwatch.GetElapsedTime(tailStart).Milliseconds);
         });
 
         try
@@ -124,7 +131,11 @@ public sealed class ScannerService
         }
 
         await writer;
+        long missingStart = System.Diagnostics.Stopwatch.GetTimestamp();
         stats.Missing = aborted ? 0 : await _catalog.MarkMissingAsync(_cfg.Roots, scanId);
+        Interlocked.Add(ref stats.DbMs,
+            System.Diagnostics.Stopwatch.GetElapsedTime(missingStart).Milliseconds);
+        stats.ElapsedMs = elapsed.ElapsedMilliseconds;
         ScanStats snapshot = stats.Snapshot();
         await _catalog.FinishScanAsync(scanId, snapshot,
             aborted ? ScanStatuses.Aborted : ScanStatuses.Ok, CancellationToken.None);
@@ -193,7 +204,11 @@ public sealed class ScannerService
             }
             if (needsHash)
             {
+                long hashStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 sha256 = await Hasher.Sha256Async(path, ct);
+                Interlocked.Add(ref stats.HashMs,
+                    System.Diagnostics.Stopwatch.GetElapsedTime(hashStart).Milliseconds);
+                Interlocked.Add(ref stats.HashedBytes, fileInfo.Length);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -227,7 +242,12 @@ public sealed class ScannerService
         public long Errors;
         public long TypeMismatch;
         public long WebAssets;
+        public long HashedBytes;
+        public long HashMs;
+        public long DbMs;
+        public long ElapsedMs;
 
-        public ScanStats Snapshot() => new(Total, New, Changed, Unchanged, Missing, Errors, TypeMismatch, WebAssets);
+        public ScanStats Snapshot() => new(Total, New, Changed, Unchanged, Missing, Errors,
+            TypeMismatch, WebAssets, HashedBytes, HashMs, DbMs, ElapsedMs);
     }
 }
