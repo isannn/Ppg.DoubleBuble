@@ -65,6 +65,32 @@ public sealed class PgCatalog : ICatalog
         order by path
         """;
 
+    private const string LoadPendingPhotosSql = """
+        select path from files
+        where file_type = 'photo' and status = 'ok' and phash is null
+          and (phash_at is null or phash_at < updated_at)
+        order by id
+        limit @batchSize
+        """;
+
+    private const string SavePhashSql = """
+        update files set phash=@Hash, phash_at=now(),
+            exif_date=@ExifDate, exif_camera=@ExifCamera
+        where path=@Path
+        """;
+
+    private const string FailPhashSql =
+        "update files set phash_at=now() where path=@Path";
+
+    private const string LoadPhotoRowsSql = """
+        select path, name, ext, size_bytes, mtime_ticks, phash,
+               exif_date, exif_camera, type_mismatch, is_web_asset
+        from files
+        where file_type = 'photo' and status = 'ok' and phash is not null
+          and size_bytes >= @minSize
+        order by path
+        """;
+
     private const string FinishScanSql = """
         update scans set finished_at=now(), status=@status,
             total_files=@Total, new_files=@New, changed_files=@Changed,
@@ -204,6 +230,60 @@ public sealed class PgCatalog : ICatalog
                 row.path, row.name, row.ext, row.file_type,
                 row.size_bytes, row.type_mismatch, row.sha256, row.is_web_asset))
             .ToList();
+    }
+
+    public async Task<List<string>> LoadPendingPhotoPathsAsync(int batchSize, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<string> rows = await conn.QueryAsync<string>(
+            new CommandDefinition(LoadPendingPhotosSql, new { batchSize }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task SavePhashesAsync(IReadOnlyList<Phash.PhashSave> hashes,
+        IReadOnlyList<string> failedPaths, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(SavePhashSql,
+            hashes.Select(hash => new
+            {
+                hash.Path,
+                hash.Hash,
+                hash.ExifDate,
+                hash.ExifCamera
+            }),
+            cancellationToken: ct));
+        await conn.ExecuteAsync(new CommandDefinition(FailPhashSql,
+            failedPaths.Select(path => new { Path = path }),
+            cancellationToken: ct));
+    }
+
+    public async Task<List<Phash.PhotoRow>> LoadPhotoRowsAsync(long minSize = 0, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<PhotoMemberRow> rows = await conn.QueryAsync<PhotoMemberRow>(
+            new CommandDefinition(LoadPhotoRowsSql, new { minSize }, cancellationToken: ct));
+        return rows
+            .Select(row => new Phash.PhotoRow(
+                row.path, row.name, row.ext,
+                row.size_bytes, row.mtime_ticks, row.phash,
+                row.exif_date, row.exif_camera,
+                row.type_mismatch, row.is_web_asset))
+            .ToList();
+    }
+
+    private sealed class PhotoMemberRow
+    {
+        public string path { get; set; } = string.Empty;
+        public string name { get; set; } = string.Empty;
+        public string ext { get; set; } = string.Empty;
+        public long size_bytes { get; set; }
+        public long mtime_ticks { get; set; }
+        public long phash { get; set; }
+        public DateTimeOffset? exif_date { get; set; }
+        public string? exif_camera { get; set; }
+        public bool type_mismatch { get; set; }
+        public bool is_web_asset { get; set; }
     }
 
     private sealed class DupMemberRow
