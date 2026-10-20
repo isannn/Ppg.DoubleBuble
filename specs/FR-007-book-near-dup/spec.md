@@ -1,6 +1,6 @@
 # FR-007: Book near-duplicate and cross-format matching
 
-Status: Approved
+Status: Done
 
 ## Description
 
