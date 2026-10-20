@@ -5,8 +5,10 @@
   dedup list [[--type photo|video|ebook|other]] [[--min-size N]] [[--json]]
     — exact duplicates by size+sha256
   names [[same options]] — same-base-name candidate groups
-  similar [[--threshold N]] [[--min-size N]] [[--json]]
-    — near-duplicates by perceptual hash: photos (DCT pHash) + videos
-      (4 frame slots @10/40/70/90% via ffmpeg/ffprobe, Hamming ≤ N, default 10)
+  similar [[--threshold N]] [[--book-threshold P]] [[--min-size N]] [[--json]]
+    — near-duplicates: photos (DCT pHash), videos (4 frame slots via
+      ffmpeg/ffprobe), books (MinHash text shingles + metadata, cross-format)
+      --threshold = Hamming ≤ N (photos/videos, default 10)
+      --book-threshold = Jaccard ≥ P percent (books, default 50)
 options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
 PG: env DOUBLEBUBLE__ConnectionString
