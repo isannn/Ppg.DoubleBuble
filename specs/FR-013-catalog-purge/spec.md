@@ -1,6 +1,6 @@
 # FR-013: Catalog purge — clean rows of removed scan roots
 
-Status: Draft
+Status: Approved
 
 ## Description
 
