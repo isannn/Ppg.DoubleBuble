@@ -72,19 +72,19 @@ explicit apply.
 
 ## Acceptance criteria
 
-- [ ] AC-1: `quarantine --files` without `--apply` prints the plan and
+- [x] AC-1: `quarantine --files` without `--apply` prints the plan and
        changes nothing on disk (verified by file still existing).
-- [ ] AC-2: `--apply` moves files into quarantine preserving path
+- [x] AC-2: `--apply` moves files into quarantine preserving path
        structure; journal row written; `undo <op-id>` restores them
        byte-identically to the original locations.
-- [ ] AC-3: `web_asset` file refused without `--allow-web-assets`;
+- [x] AC-3: `web_asset` file refused without `--allow-web-assets`;
        refusal suggests `hardlink`.
-- [ ] AC-4: `hardlink` on identical files leaves both paths working,
+- [x] AC-4: `hardlink` on identical files leaves both paths working,
        content equal, link count > 1 (verified on NTFS); non-identical
        files refused.
-- [ ] AC-5: `/selection` → preview → apply shows moved items; `/ops`
+- [x] AC-5: `/selection` → preview → apply shows moved items; `/ops`
        shows the op and undo restores.
-- [ ] AC-6: `dotnet test` green: plan/apply/undo roundtrip on temp
+- [x] AC-6: `dotnet test` green: plan/apply/undo roundtrip on temp
        dirs, web-asset refusal, occupied-slot undo conflict.
 
 ## Out of scope
