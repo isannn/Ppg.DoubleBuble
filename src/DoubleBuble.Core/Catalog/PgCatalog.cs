@@ -49,7 +49,7 @@ public sealed class PgCatalog : ICatalog
             having count(*) > 1
         )
         select f.path, f.name, f.ext, f.file_type, f.size_bytes, f.type_mismatch, f.sha256,
-               f.is_web_asset
+               f.is_web_asset, f.mtime_ticks
         from files f
         join g on g.size_bytes = f.size_bytes and g.sha256 = f.sha256
         where f.status = 'ok'
@@ -57,7 +57,8 @@ public sealed class PgCatalog : ICatalog
         """;
 
     private const string LoadNameRowsSql = """
-        select path, name, ext, file_type, size_bytes, type_mismatch, sha256, is_web_asset
+        select path, name, ext, file_type, size_bytes, type_mismatch, sha256, is_web_asset,
+               mtime_ticks
         from files
         where status = 'ok'
           and (@fileType is null or file_type = @fileType)
@@ -282,7 +283,8 @@ public sealed class PgCatalog : ICatalog
         return rows
             .Select(row => new Dedup.DupRow(
                 row.path, row.name, row.ext, row.file_type,
-                row.size_bytes, row.type_mismatch, row.sha256!, row.is_web_asset))
+                row.size_bytes, row.type_mismatch, row.sha256!, row.is_web_asset,
+                row.mtime_ticks))
             .ToList();
     }
 
@@ -295,7 +297,8 @@ public sealed class PgCatalog : ICatalog
         return rows
             .Select(row => new Dedup.DupRow(
                 row.path, row.name, row.ext, row.file_type,
-                row.size_bytes, row.type_mismatch, row.sha256, row.is_web_asset))
+                row.size_bytes, row.type_mismatch, row.sha256, row.is_web_asset,
+                row.mtime_ticks))
             .ToList();
     }
 
@@ -663,6 +666,7 @@ public sealed class PgCatalog : ICatalog
         public bool type_mismatch { get; set; }
         public byte[]? sha256 { get; set; }
         public bool is_web_asset { get; set; }
+        public long mtime_ticks { get; set; }
     }
 
     private sealed class KnownRow

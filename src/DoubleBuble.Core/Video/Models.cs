@@ -32,7 +32,8 @@ public sealed record VideoGroup(
 
 /// <summary>Video near-dup report.</summary>
 public sealed record VideoReport(
-    IReadOnlyList<VideoGroup> Groups, int Threshold, int TotalFiles)
+    IReadOnlyList<VideoGroup> Groups, int Threshold, int TotalFiles,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Reasons = null)
 {
     public int TotalGrouped => Groups.Sum(g => g.Count);
 }

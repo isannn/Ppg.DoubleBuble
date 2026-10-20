@@ -78,8 +78,10 @@ public static class BookSimilarityService
     }
 
     /// <summary>Union-find clustering over the similarity predicate.</summary>
-    public static BookReport BuildBookReport(IReadOnlyList<BookRow> rows, double threshold)
+    public static BookReport BuildBookReport(IReadOnlyList<BookRow> rows, double threshold,
+        Keep.KeeperRules? rules = null)
     {
+        var reasons = new Dictionary<string, List<string>>();
         var clustering = new Clustering(rows.Count);
         for (int i = 0; i < rows.Count; i++)
         {
@@ -97,11 +99,13 @@ public static class BookSimilarityService
             .Where(component => component.Count() > 1)
             .Select(component =>
             {
-                List<BookRow> members = component
-                    .Select(i => rows[i])
-                    .OrderByDescending(row => row.SizeBytes)
-                    .ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                List<BookRow> members = Keep.KeeperService.Apply(
+                    component
+                        .Select(i => rows[i])
+                        .OrderByDescending(row => row.SizeBytes)
+                        .ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+                    ToInput, rules, reasons);
                 double maxSimilarity = 1.0 - clustering.MaxDistance(component.Key) / 1000.0;
                 return new BookGroup(maxSimilarity, members);
             })
@@ -109,8 +113,11 @@ public static class BookSimilarityService
             .ThenByDescending(group => group.WastedBytes)
             .ToList();
 
-        return new BookReport(groups, threshold, rows.Count);
+        return new BookReport(groups, threshold, rows.Count, Dedup.DedupService.ReasonsOf(reasons));
     }
+
+    internal static Keep.KeeperInput ToInput(BookRow row) =>
+        new(row.Path, row.Ext, row.SizeBytes, row.MtimeTicks);
 
     private static double EstimatedSimilarity(BookRow a, BookRow b)
     {
