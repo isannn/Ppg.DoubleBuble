@@ -6,6 +6,7 @@
     — exact duplicates by size+sha256
   names [[same options]] — same-base-name candidate groups
   similar [[--threshold N]] [[--min-size N]] [[--json]]
-    — near-duplicate photos by perceptual hash (Hamming ≤ N, default 10)
+    — near-duplicates by perceptual hash: photos (DCT pHash) + videos
+      (4 frame slots @10/40/70/90% via ffmpeg/ffprobe, Hamming ≤ N, default 10)
 options: --config <path>  (default %APPDATA%\DoubleBuble\doublebuble.json)
 PG: env DOUBLEBUBLE__ConnectionString

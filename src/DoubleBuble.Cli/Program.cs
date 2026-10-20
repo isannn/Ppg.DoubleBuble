@@ -5,6 +5,7 @@ using DoubleBuble.Core.Dedup;
 using DoubleBuble.Core.Names;
 using DoubleBuble.Core.Phash;
 using DoubleBuble.Core.Scan;
+using DoubleBuble.Core.Video;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
 using System.Text.Json;
@@ -321,31 +322,52 @@ CliResult SimilarList(string[] arguments)
     }
 
     var catalog = new PgCatalog(connStr);
-    int pending = catalog.LoadPendingPhotoPathsAsync(int.MaxValue).GetAwaiter().GetResult().Count;
-    PhashFillResult fill = new(0, 0, 0);
-    if (pending > 0)
-    {
-        AnsiConsole.MarkupLine($"[grey]hashing {pending} photo(s)…[/]");
-        fill = SimilarityService.EnsureHashesAsync(catalog).GetAwaiter().GetResult();
-    }
 
-    List<PhotoRow> rows = catalog.LoadPhotoRowsAsync(minSize).GetAwaiter().GetResult();
-    SimReport report = SimilarityService.BuildReport(rows, threshold);
+    // stage 1: photos
+    int photoPending = catalog.LoadPendingPhotoPathsAsync(int.MaxValue).GetAwaiter().GetResult().Count;
+    PhashFillResult photoFill = new(0, 0, 0);
+    if (photoPending > 0)
+    {
+        AnsiConsole.MarkupLine($"[grey]hashing {photoPending} photo(s)…[/]");
+        photoFill = SimilarityService.EnsureHashesAsync(catalog).GetAwaiter().GetResult();
+    }
+    List<PhotoRow> photoRows = catalog.LoadPhotoRowsAsync(minSize).GetAwaiter().GetResult();
+    SimReport photoReport = SimilarityService.BuildReport(photoRows, threshold);
+
+    // stage 2: videos — tools required only when there is something to probe
+    int videoPending = catalog.LoadPendingVideoPathsAsync(int.MaxValue).GetAwaiter().GetResult().Count;
+    VideoFillResult videoFill = new(0, 0);
+    if (videoPending > 0)
+    {
+        try
+        {
+            VideoProbe.CheckToolsAsync(cfg.FfprobePath, cfg.FfmpegPath).GetAwaiter().GetResult();
+        }
+        catch (ToolMissingException ex)
+        {
+            return CliResult.Fail($"{ex.Message} — install it or set ffmpegPath/ffprobePath in the config");
+        }
+        AnsiConsole.MarkupLine($"[grey]probing {videoPending} video(s)…[/]");
+        videoFill = VideoSimilarityService.EnsurePrintsAsync(catalog, cfg).GetAwaiter().GetResult();
+    }
+    List<VideoRow> videoRows = catalog.LoadVideoRowsAsync(minSize).GetAwaiter().GetResult();
+    VideoReport videoReport = VideoSimilarityService.BuildVideoReport(videoRows, threshold);
 
     if (asJson)
     {
-        Console.WriteLine(JsonSerializer.Serialize(BuildSimJson(report, fill), DedupJson.Options));
+        Console.WriteLine(JsonSerializer.Serialize(
+            BuildSimJson(photoReport, photoFill, videoReport, videoFill), DedupJson.Options));
         return CliResult.Ok;
     }
 
-    if (report.Groups.Count == 0)
+    if (photoReport.Groups.Count == 0 && videoReport.Groups.Count == 0)
     {
-        return CliResult.Info(
-            $"no similar photos (threshold {threshold}, {report.TotalFiles} hashed) — run scan first");
+        return CliResult.Info($"no similar files (threshold {threshold},"
+            + $" {photoReport.TotalFiles} photos + {videoReport.TotalFiles} videos hashed)");
     }
 
     int index = 0;
-    foreach (SimGroup group in report.Groups)
+    foreach (SimGroup group in photoReport.Groups)
     {
         index++;
         var table = new Table().Border(TableBorder.Rounded)
@@ -367,12 +389,47 @@ CliResult SimilarList(string[] arguments)
         AnsiConsole.Write(table);
     }
 
+    int videoIndex = 0;
+    foreach (VideoGroup group in videoReport.Groups)
+    {
+        videoIndex++;
+        var table = new Table().Border(TableBorder.Rounded)
+            .Title($"[bold]V{videoIndex}[/] {group.Count} videos — max slot dist [yellow]{group.MaxSlotDistance}[/]"
+                + $" — dur spread {group.DurationSpreadSeconds:F1}s"
+                + $" — wasted [yellow]{DedupService.FormatBytes(group.WastedBytes)}[/]");
+        table.AddColumn(CliMarkup.ColPath);
+        table.AddColumn(CliMarkup.ColSize);
+        table.AddColumn(CliMarkup.ColDuration);
+        table.AddColumn(CliMarkup.ColRes);
+        table.AddColumn(CliMarkup.ColCodec);
+        table.AddColumn(CliMarkup.ColFlags);
+        foreach (VideoRow member in group.Members)
+        {
+            table.AddRow(member.Path.EscapeMarkup(),
+                DedupService.FormatBytes(member.SizeBytes),
+                FormatDuration(member.DurationSeconds),
+                member.Resolution,
+                member.Codec ?? "-",
+                JoinFlags(
+                    member.TypeMismatch ? CliMarkup.FlagMismatch : null,
+                    member.WebAsset ? CliMarkup.FlagWebAsset : null));
+        }
+        AnsiConsole.Write(table);
+    }
+
     AnsiConsole.MarkupLine(
-        $"[bold]{report.Groups.Count}[/] similar groups, [bold]{report.TotalGrouped}[/] files"
-        + $" (threshold {threshold}, {report.TotalFiles} hashed"
-        + (fill.Hashed + fill.Failed > 0 ? $", {fill.Hashed} new, {fill.Failed} failed" : string.Empty)
+        $"[bold]{photoReport.Groups.Count}[/] photo groups, [bold]{photoReport.TotalGrouped}[/] files"
+        + $" | [bold]{videoReport.Groups.Count}[/] video groups, [bold]{videoReport.TotalGrouped}[/] files"
+        + $" (threshold {threshold}"
+        + (photoFill.Hashed + photoFill.Failed > 0 ? $", photos +{photoFill.Hashed}/-{photoFill.Failed}" : string.Empty)
+        + (videoFill.Probed + videoFill.Failed > 0 ? $", videos +{videoFill.Probed}/-{videoFill.Failed}" : string.Empty)
         + ")");
     return CliResult.Ok;
+}
+
+static string FormatDuration(double seconds)
+{
+    return TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
 }
 
 static string MemberDate(PhotoRow member)
@@ -382,7 +439,8 @@ static string MemberDate(PhotoRow member)
         .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 }
 
-static object BuildSimJson(SimReport report, PhashFillResult fill)
+static object BuildSimJson(SimReport report, PhashFillResult fill,
+    VideoReport videoReport, VideoFillResult videoFill)
 {
     return new
     {
@@ -406,6 +464,30 @@ static object BuildSimJson(SimReport report, PhashFillResult fill)
                 phash = member.Phash,
                 member.ExifDate,
                 member.ExifCamera,
+                type_mismatch = member.TypeMismatch,
+                web_asset = member.WebAsset,
+            }),
+        }),
+        video_total_groups = videoReport.Groups.Count,
+        video_total_files = videoReport.TotalFiles,
+        video_probed_now = videoFill.Probed,
+        video_failed = videoFill.Failed,
+        video_groups = videoReport.Groups.Select(group => new
+        {
+            max_slot_distance = group.MaxSlotDistance,
+            duration_spread_seconds = group.DurationSpreadSeconds,
+            count = group.Count,
+            wasted_bytes = group.WastedBytes,
+            members = group.Members.Select(member => new
+            {
+                member.Path,
+                member.Name,
+                member.Ext,
+                size_bytes = member.SizeBytes,
+                duration_seconds = member.DurationSeconds,
+                member.Resolution,
+                member.Codec,
+                vphash = member.Hashes,
                 type_mismatch = member.TypeMismatch,
                 web_asset = member.WebAsset,
             }),
@@ -563,6 +645,9 @@ static class CliMarkup
     public const string ColType = "type";
     public const string ColSize = "size";
     public const string ColDate = "date";
+    public const string ColDuration = "dur";
+    public const string ColRes = "res";
+    public const string ColCodec = "codec";
     public const string ColFlags = "flags";
     public const int HashPrefixLength = 12;
 }
