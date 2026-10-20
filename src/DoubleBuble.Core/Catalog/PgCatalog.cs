@@ -91,6 +91,33 @@ public sealed class PgCatalog : ICatalog
         order by path
         """;
 
+    private const string LoadPendingVideosSql = """
+        select path from files
+        where file_type = 'video' and status = 'ok' and vphash is null
+          and (vphash_at is null or vphash_at < updated_at)
+        order by id
+        limit @batchSize
+        """;
+
+    private const string SaveVideoPrintSql = """
+        update files set duration_seconds=@DurationSeconds, resolution=@Resolution,
+            video_codec=@Codec, vphash=@Hashes, vphash_at=now()
+        where path=@Path
+        """;
+
+    private const string FailVideoPrintSql =
+        "update files set vphash_at=now() where path=@Path";
+
+    private const string LoadVideoRowsSql = """
+        select path, name, ext, size_bytes, mtime_ticks,
+               duration_seconds, resolution, video_codec, vphash,
+               type_mismatch, is_web_asset
+        from files
+        where file_type = 'video' and status = 'ok' and vphash is not null
+          and size_bytes >= @minSize
+        order by path
+        """;
+
     private const string FinishScanSql = """
         update scans set finished_at=now(), status=@status,
             total_files=@Total, new_files=@New, changed_files=@Changed,
@@ -270,6 +297,62 @@ public sealed class PgCatalog : ICatalog
                 row.exif_date, row.exif_camera,
                 row.type_mismatch, row.is_web_asset))
             .ToList();
+    }
+
+    public async Task<List<string>> LoadPendingVideoPathsAsync(int batchSize, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<string> rows = await conn.QueryAsync<string>(
+            new CommandDefinition(LoadPendingVideosSql, new { batchSize }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task SaveVideoPrintsAsync(IReadOnlyList<Video.VideoPrint> prints,
+        IReadOnlyList<string> failedPaths, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(SaveVideoPrintSql,
+            prints.Select(print => new
+            {
+                print.Path,
+                print.DurationSeconds,
+                print.Resolution,
+                print.Codec,
+                print.Hashes
+            }),
+            cancellationToken: ct));
+        await conn.ExecuteAsync(new CommandDefinition(FailVideoPrintSql,
+            failedPaths.Select(path => new { Path = path }),
+            cancellationToken: ct));
+    }
+
+    public async Task<List<Video.VideoRow>> LoadVideoRowsAsync(long minSize = 0, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<VideoMemberRow> rows = await conn.QueryAsync<VideoMemberRow>(
+            new CommandDefinition(LoadVideoRowsSql, new { minSize }, cancellationToken: ct));
+        return rows
+            .Select(row => new Video.VideoRow(
+                row.path, row.name, row.ext,
+                row.size_bytes, row.mtime_ticks,
+                row.duration_seconds, row.resolution, row.video_codec, row.vphash,
+                row.type_mismatch, row.is_web_asset))
+            .ToList();
+    }
+
+    private sealed class VideoMemberRow
+    {
+        public string path { get; set; } = string.Empty;
+        public string name { get; set; } = string.Empty;
+        public string ext { get; set; } = string.Empty;
+        public long size_bytes { get; set; }
+        public long mtime_ticks { get; set; }
+        public double duration_seconds { get; set; }
+        public string resolution { get; set; } = string.Empty;
+        public string? video_codec { get; set; }
+        public long[] vphash { get; set; } = [];
+        public bool type_mismatch { get; set; }
+        public bool is_web_asset { get; set; }
     }
 
     private sealed class PhotoMemberRow

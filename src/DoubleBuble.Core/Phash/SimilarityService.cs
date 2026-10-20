@@ -64,13 +64,7 @@ public sealed class SimilarityService
     /// <summary>Union-find clustering over pairwise Hamming distance.</summary>
     public static SimReport BuildReport(IReadOnlyList<PhotoRow> rows, int threshold)
     {
-        int[] parent = new int[rows.Count];
-        int[] maxDist = new int[rows.Count];
-        for (int i = 0; i < parent.Length; i++)
-        {
-            parent[i] = i;
-        }
-
+        var clustering = new Clustering(rows.Count);
         for (int i = 0; i < rows.Count; i++)
         {
             for (int j = i + 1; j < rows.Count; j++)
@@ -78,18 +72,17 @@ public sealed class SimilarityService
                 int distance = PHashService.Hamming(rows[i].Phash, rows[j].Phash);
                 if (distance <= threshold)
                 {
-                    Union(parent, maxDist, i, j, distance);
+                    clustering.Union(i, j, distance);
                 }
             }
         }
 
-        List<SimGroup> groups = rows
-            .Select((row, i) => (row, root: Find(parent, i)))
-            .GroupBy(pair => pair.root, pair => pair.row)
-            .Where(group => group.Count() > 1)
-            .Select(group => new SimGroup(
-                maxDist[Find(parent, group.Key)],
-                group
+        List<SimGroup> groups = clustering.Components(rows.Count)
+            .Where(component => component.Count() > 1)
+            .Select(component => new SimGroup(
+                clustering.MaxDistance(component.Key),
+                component
+                    .Select(i => rows[i])
                     .OrderBy(row => SortKey(row))
                     .ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
                     .ToList()))
@@ -105,28 +98,5 @@ public sealed class SimilarityService
     {
         return row.ExifDate
             ?? new DateTimeOffset(new DateTime(row.MtimeTicks, DateTimeKind.Utc));
-    }
-
-    private static int Find(int[] parent, int i)
-    {
-        while (parent[i] != i)
-        {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        return i;
-    }
-
-    private static void Union(int[] parent, int[] maxDist, int a, int b, int distance)
-    {
-        int ra = Find(parent, a);
-        int rb = Find(parent, b);
-        if (ra == rb)
-        {
-            maxDist[ra] = Math.Max(maxDist[ra], distance);
-            return;
-        }
-        parent[rb] = ra;
-        maxDist[ra] = Math.Max(Math.Max(maxDist[ra], maxDist[rb]), distance);
     }
 }
