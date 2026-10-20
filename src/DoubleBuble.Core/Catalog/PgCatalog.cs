@@ -319,7 +319,7 @@ public sealed class PgCatalog : ICatalog
             {
                 hash.Path,
                 hash.Hash,
-                hash.ExifDate,
+                ExifDate = hash.ExifDate?.ToUniversalTime(),
                 hash.ExifCamera
             }),
             cancellationToken: ct));
