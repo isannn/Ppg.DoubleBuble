@@ -108,10 +108,20 @@ corresponding frame slots are within threshold. Stored in
 ffmpeg/ffprobe fails cleanly when probing is needed — existing prints
 still render. Broken videos are marked failed, never fatal.
 
+*books* — extracts metadata (title/author/year: PDF Info, EPUB OPF,
+FB2 title-info; filename heuristics for djvu/mobi/cbr) and a 128×64-bit
+MinHash signature over word 5-shingles of the text (pdf via PdfPig,
+epub/fb2 built-in; djvu/mobi are metadata-only). Books match when
+estimated Jaccard ≥ `bookSimThreshold` (default 0.50) **or** normalized
+(title, author) are equal — which makes groups *cross-format* by
+design (pdf↔epub↔fb2 show per-member `ext`). Stored in
+`book_*`/`bsig`/`bsig_at` (migration 0006), same incremental semantics.
+
 `web_asset`/`type_mismatch` flags surface as usual.
 Options: `--threshold N` (0–64, default `photoHashThreshold`/
 `videoHashThreshold` = 10 in config — CLI value applies to both),
-`--min-size`, `--json` (adds `video_groups` etc.).
+`--book-threshold P` (0–100 percent → Jaccard), `--min-size`,
+`--json` (adds `video_groups`, `book_groups` etc.).
 
 ```json
 {
