@@ -1,14 +1,20 @@
 @page "/selection"
+@using DoubleBuble.Core.Actions
+@using DoubleBuble.Core.Catalog
+@using DoubleBuble.Core.Config
 @using DoubleBuble.Web.Services
 @inject SelectionState Sel
+@inject ICatalog Catalog
+@inject AppConfig Cfg
 
 <PageTitle>DoubleBuble — selection</PageTitle>
 
 <h1>Selection (@Sel.Count)</h1>
 
 <p class="db-extra">
-    Files marked for review. Selection lives in this browser session —
-    destructive actions land in FR-009 (quarantine + dry-run + undo).
+    Files marked for review. Quarantine moves files into the quarantine
+    root — nothing is ever deleted; every applied action is journaled
+    and can be reverted on the <a href="/ops">ops</a> page.
 </p>
 
 @if (Sel.Count == 0)
@@ -18,18 +24,120 @@
 }
 else
 {
-    <button class="db-btn" @onclick="Sel.Clear">clear all</button>
+    <div class="db-actionbar">
+        <button class="db-btn" @onclick="PreviewAsync" disabled="@busy">
+            preview quarantine
+        </button>
+        @if (plan is not null && plan.OkCount > 0)
+        {
+            <button class="db-btn db-btn-danger" @onclick="ApplyAsync" disabled="@busy">
+                apply (@plan.OkCount files)
+            </button>
+        }
+        <label class="db-extra">
+            <input type="checkbox" @bind="allowWebAssets" /> allow web assets
+        </label>
+        <button class="db-btn" @onclick="ClearAll" disabled="@busy">clear all</button>
+    </div>
+
+    @if (applied is not null)
+    {
+        <div class="db-note">
+            op #@applied.Id — <strong>@applied.Status</strong>:
+            @applied.Items.Count(i => i.Status == ItemStatus.Moved) moved,
+            @applied.Items.Count(i => i.Status == ItemStatus.Failed) failed.
+            <a href="/ops">journal →</a>
+        </div>
+    }
+    else if (plan is not null)
+    {
+        <div class="db-note">
+            preview → <code>@QuarantineService.ResolveRoot(Cfg)</code>:
+            @plan.OkCount to move, @plan.RefusedCount refused (dry-run —
+            nothing touched yet)
+        </div>
+    }
+
     <table class="db-table">
-        <thead><tr><th></th><th>path</th></tr></thead>
+        <thead><tr><th></th><th>path</th><th>plan</th></tr></thead>
         <tbody>
         @foreach (string path in Sel.Snapshot())
         {
+            ActionItem? item = plan?.Items.FirstOrDefault(i =>
+                string.Equals(i.Source, path, StringComparison.OrdinalIgnoreCase));
             <tr>
                 <td><input type="checkbox" checked
                            @onchange="_ => Sel.Toggle(path)" /></td>
                 <td class="db-path">@path</td>
+                <td>@PlanLabel(item)</td>
             </tr>
         }
         </tbody>
     </table>
+}
+
+@code {
+    private ActionPlan? plan;
+    private OpSummary? applied;
+    private bool allowWebAssets;
+    private bool busy;
+
+    private async Task PreviewAsync()
+    {
+        busy = true;
+        applied = null;
+        try
+        {
+            plan = await QuarantineService.PlanAsync(
+                Catalog, Cfg, Sel.Snapshot(), allowWebAssets);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (plan is null)
+        {
+            return;
+        }
+        busy = true;
+        try
+        {
+            applied = await QuarantineService.ApplyAsync(Catalog, Cfg, plan);
+            foreach (ActionItem item in applied.Items)
+            {
+                if (item.Status == ItemStatus.Moved)
+                {
+                    Sel.Toggle(item.Source); // drop moved files from the selection
+                }
+            }
+            plan = null;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void ClearAll()
+    {
+        Sel.Clear();
+        plan = null;
+        applied = null;
+    }
+
+    private static string PlanLabel(ActionItem? item)
+    {
+        return item?.Status switch
+        {
+            ItemStatus.Refused => $"refused: {item.Error}",
+            ItemStatus.Pending => $"→ {item.Target}",
+            ItemStatus.Moved => "moved",
+            ItemStatus.Failed => $"failed: {item.Error}",
+            _ => string.Empty,
+        };
+    }
 }
