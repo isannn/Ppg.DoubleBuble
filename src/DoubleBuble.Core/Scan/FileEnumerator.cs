@@ -9,10 +9,12 @@ public sealed class FileEnumerator
     public sealed record Item(string? Path, string Root, string? Error);
 
     private readonly IReadOnlyList<Regex> _exclusions;
+    private readonly string _quarantineRoot;
 
     public FileEnumerator(AppConfig cfg)
     {
         _exclusions = cfg.Exclusions.Select(Wildcard).ToList();
+        _quarantineRoot = Actions.QuarantineService.ResolveRoot(cfg);
     }
 
     private static Regex Wildcard(string pattern) => new(
@@ -20,7 +22,8 @@ public sealed class FileEnumerator
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private bool Excluded(string pathOrName) =>
-        _exclusions.Any(rx => rx.IsMatch(pathOrName) || rx.IsMatch(Path.GetFileName(pathOrName)));
+        pathOrName.StartsWith(_quarantineRoot, StringComparison.OrdinalIgnoreCase)
+        || _exclusions.Any(rx => rx.IsMatch(pathOrName) || rx.IsMatch(Path.GetFileName(pathOrName)));
 
     /// <summary>Lazy stream of files and walk errors (Item.Path null → Error carries the message).</summary>
     public IEnumerable<Item> Enumerate(string root, CancellationToken ct = default)

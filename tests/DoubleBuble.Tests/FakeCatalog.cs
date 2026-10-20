@@ -4,6 +4,7 @@ using DoubleBuble.Core.Dedup;
 using DoubleBuble.Core.Phash;
 using DoubleBuble.Core.Books;
 using DoubleBuble.Core.Video;
+using Actions = DoubleBuble.Core.Actions;
 
 namespace DoubleBuble.Tests;
 
@@ -299,4 +300,94 @@ public sealed class FakeCatalog : ICatalog
 
     /// <summary>Last finished scan summary — set by FinishScanAsync.</summary>
     public ScanSummary? LastScan { get; private set; }
+
+    // --- FR-009: operation journal ---
+
+    public readonly List<Actions.OpSummary> Ops = [];
+    private readonly List<(long itemId, Actions.ActionItem item)> _opItems = [];
+    private long _nextItemId = 1;
+
+    public Task<Dictionary<string, ActionableFile>> LoadActionableAsync(
+        IReadOnlyList<string> paths, CancellationToken ct = default)
+    {
+        Dictionary<string, ActionableFile> rows = paths
+            .Where(Files.ContainsKey)
+            .ToDictionary(
+                path => path,
+                path => new ActionableFile(
+                    Files[path].Status, Files[path].IsWebAsset, Files[path].Sha256),
+                StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult(rows);
+    }
+
+    public Task<(long OpId, IReadOnlyList<long> ItemIds)> InsertOperationAsync(
+        Actions.ActionKind kind, IReadOnlyList<Actions.ActionItem> items,
+        CancellationToken ct = default)
+    {
+        long opId = NextId++;
+        var ids = new List<long>(items.Count);
+        foreach (Actions.ActionItem item in items)
+        {
+            long itemId = _nextItemId++;
+            _opItems.Add((itemId, item with { Id = itemId }));
+            OpItemOwner[itemId] = opId;
+            ids.Add(itemId);
+        }
+        Ops.Add(new Actions.OpSummary(opId, kind.ToString().ToLowerInvariant(), "running",
+            DateTimeOffset.UtcNow, null, []));
+        return Task.FromResult((opId, (IReadOnlyList<long>)ids));
+    }
+
+    public Task UpdateItemAsync(long itemId, Actions.ActionItem item,
+        CancellationToken ct = default)
+    {
+        int idx = _opItems.FindIndex(pair => pair.itemId == itemId);
+        if (idx >= 0)
+        {
+            _opItems[idx] = (itemId, item with { Id = itemId });
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task FinishOperationAsync(long opId, Actions.OpStatus status,
+        CancellationToken ct = default)
+    {
+        Actions.OpSummary? op = Ops.FirstOrDefault(o => o.Id == opId);
+        if (op is not null)
+        {
+            Ops[Ops.IndexOf(op)] = op with
+            {
+                Status = status.ToString().ToLowerInvariant(),
+                FinishedAt = DateTimeOffset.UtcNow,
+            };
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<List<Actions.OpSummary>> LoadOpsAsync(CancellationToken ct = default)
+    {
+        var result = Ops
+            .OrderByDescending(op => op.Id)
+            .Select(op => op with { Items = ItemsOf(op.Id) })
+            .ToList();
+        return Task.FromResult(result);
+    }
+
+    public Task<Actions.OpSummary?> LoadOpAsync(long opId, CancellationToken ct = default)
+    {
+        Actions.OpSummary? op = Ops.FirstOrDefault(o => o.Id == opId);
+        return Task.FromResult(op is null ? null : op with { Items = ItemsOf(opId) });
+    }
+
+    private List<Actions.ActionItem> ItemsOf(long opId)
+    {
+        return _opItems
+            .Select(pair => pair.item)
+            .Where(item => item.Id is long id
+                && OpItemOwner.TryGetValue(id, out long owner) && owner == opId)
+            .ToList();
+    }
+
+    /// <summary>item id → op id mapping, filled by InsertOperationAsync.</summary>
+    public readonly Dictionary<long, long> OpItemOwner = [];
 }

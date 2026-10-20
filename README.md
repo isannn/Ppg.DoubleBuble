@@ -53,6 +53,13 @@ doublebuble similar                      # near-duplicate photos (pHash)
 doublebuble similar --threshold 6 --json # stricter matching, machine-readable
 doublebuble db migrate / db status       # apply migrations / check schema version
 
+doublebuble quarantine <paths…>          # dry-run: move to quarantine root
+doublebuble quarantine <paths…> --apply  # actually move (journaled)
+doublebuble quarantine <paths…> --apply --allow-web-assets
+doublebuble undo <op-id>                 # restore moved files (never overwrites)
+doublebuble ops                          # operation journal
+doublebuble hardlink <paths…> --apply    # relink byte-identical dups (NTFS)
+
 dotnet run --project src/DoubleBuble.Web  # review UI → http://localhost:5299
 ```
 
@@ -64,8 +71,20 @@ Web UI (`src/DoubleBuble.Web`, Blazor Server) — review dashboard:
 `/` catalog stats + last scan, `/duplicates` exact groups, `/similar`
 photo/video/book near-dup groups with photo thumbnails (`/thumb` serves
 only files under configured roots, ≤256 px jpeg). Per-file checkboxes
-accumulate into `/selection` (in-memory per session — destructive
-actions are FR-009's quarantine/dry-run/undo).
+accumulate into `/selection` (in-memory per session) with a
+preview→apply quarantine action bar; `/ops` lists the operation
+journal and offers undo.
+
+Actions (FR-009): `quarantine` moves files into `quarantineRoot`
+(default `%LOCALAPPDATA%\DoubleBuble\quarantine`, auto-excluded from
+scans) under `<op-id>\<drive>\<path>` — same volume `File.Move`,
+cross-volume copy+sha256 verify+delete-source. Nothing is ever
+deleted; every applied action is journaled (`operations` +
+`operation_items`, append-only) and `undo <op-id>` restores by the
+journal — occupied destination slots are skipped, never overwritten.
+`web_asset` members refuse quarantine unless `--allow-web-assets`;
+`hardlink` is the suggested action for byte-identical duplicates
+(NTFS `CreateHardLink`, crash-safe `.hardlink-tmp` dance).
 
 Scan: recursive walk of all roots, extension-based classification,
 magic-bytes verification (`type_mismatch`), streaming sha256,
