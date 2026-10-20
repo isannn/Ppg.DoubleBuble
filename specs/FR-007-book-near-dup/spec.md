@@ -71,16 +71,16 @@ Two complementary signals:
 
 ## Acceptance criteria
 
-- [ ] AC-1: Same text as `.epub` and `.fb2` (and `.pdf` where feasible)
+- [x] AC-1: Same text as `.epub` and `.fb2` (and `.pdf` where feasible)
        groups together cross-format; unrelated book does not.
-- [ ] AC-2: Same title/author with no extractable text still groups via
+- [x] AC-2: Same title/author with no extractable text still groups via
        metadata rule; different-author books do not.
-- [ ] AC-3: Second `similar` run does not re-extract (cache hit);
+- [x] AC-3: Second `similar` run does not re-extract (cache hit);
        `bsig_at` set.
-- [ ] AC-4: `similar --json` carries `book_groups` with title/author/
+- [x] AC-4: `similar --json` carries `book_groups` with title/author/
        words/estimated similarity.
-- [ ] AC-5: Truncated/corrupt `.epub` counted failed, run completes.
-- [ ] AC-6: `dotnet test` green: normalization, shingle/MinHash Jaccard
+- [x] AC-5: Truncated/corrupt `.epub` counted failed, run completes.
+- [x] AC-6: `dotnet test` green: normalization, shingle/MinHash Jaccard
        on synthetic texts, union-find; fixtures generated in-test
        (epub=zip, fb2=xml), no real book files committed.
 
