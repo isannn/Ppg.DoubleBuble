@@ -3,6 +3,7 @@ using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Config;
 using DoubleBuble.Core.Dedup;
 using DoubleBuble.Core.Names;
+using DoubleBuble.Core.Phash;
 using DoubleBuble.Core.Scan;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -29,6 +30,7 @@ try
         ["scan"] => Scan(),
         ["dedup", "list", ..] => DedupList(command),
         ["names", ..] => NamesList(command),
+        ["similar", ..] => SimilarList(command),
         _ => Usage(),
     };
 }
@@ -293,6 +295,124 @@ CliResult NamesList(string[] arguments)
     return CliResult.Ok;
 }
 
+CliResult SimilarList(string[] arguments)
+{
+    AppConfig cfg = store.Load();
+    int threshold = cfg.PhotoHashThreshold;
+    string? thresholdText = OptionValue(arguments, "--threshold");
+    if (thresholdText != null
+        && (!int.TryParse(thresholdText, out threshold) || threshold < 0 || threshold > 64))
+    {
+        return CliResult.Usage($"bad --threshold: {thresholdText}");
+    }
+
+    string minSizeText = OptionValue(arguments, "--min-size") ?? "0";
+    if (!long.TryParse(minSizeText, out long minSize) || minSize < 0)
+    {
+        return CliResult.Usage($"bad --min-size: {minSizeText}");
+    }
+
+    bool asJson = arguments.Contains("--json");
+    string connStr = cfg.ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    var catalog = new PgCatalog(connStr);
+    int pending = catalog.LoadPendingPhotoPathsAsync(int.MaxValue).GetAwaiter().GetResult().Count;
+    PhashFillResult fill = new(0, 0, 0);
+    if (pending > 0)
+    {
+        AnsiConsole.MarkupLine($"[grey]hashing {pending} photo(s)…[/]");
+        fill = SimilarityService.EnsureHashesAsync(catalog).GetAwaiter().GetResult();
+    }
+
+    List<PhotoRow> rows = catalog.LoadPhotoRowsAsync(minSize).GetAwaiter().GetResult();
+    SimReport report = SimilarityService.BuildReport(rows, threshold);
+
+    if (asJson)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(BuildSimJson(report, fill), DedupJson.Options));
+        return CliResult.Ok;
+    }
+
+    if (report.Groups.Count == 0)
+    {
+        return CliResult.Info(
+            $"no similar photos (threshold {threshold}, {report.TotalFiles} hashed) — run scan first");
+    }
+
+    int index = 0;
+    foreach (SimGroup group in report.Groups)
+    {
+        index++;
+        var table = new Table().Border(TableBorder.Rounded)
+            .Title($"[bold]#{index}[/] {group.Count} photos — max distance [yellow]{group.MaxDistance}[/]"
+                + $" — wasted [yellow]{DedupService.FormatBytes(group.WastedBytes)}[/]");
+        table.AddColumn(CliMarkup.ColPath);
+        table.AddColumn(CliMarkup.ColSize);
+        table.AddColumn(CliMarkup.ColDate);
+        table.AddColumn(CliMarkup.ColFlags);
+        foreach (PhotoRow member in group.Members)
+        {
+            table.AddRow(member.Path.EscapeMarkup(),
+                DedupService.FormatBytes(member.SizeBytes),
+                MemberDate(member),
+                JoinFlags(
+                    member.TypeMismatch ? CliMarkup.FlagMismatch : null,
+                    member.WebAsset ? CliMarkup.FlagWebAsset : null));
+        }
+        AnsiConsole.Write(table);
+    }
+
+    AnsiConsole.MarkupLine(
+        $"[bold]{report.Groups.Count}[/] similar groups, [bold]{report.TotalGrouped}[/] files"
+        + $" (threshold {threshold}, {report.TotalFiles} hashed"
+        + (fill.Hashed + fill.Failed > 0 ? $", {fill.Hashed} new, {fill.Failed} failed" : string.Empty)
+        + ")");
+    return CliResult.Ok;
+}
+
+static string MemberDate(PhotoRow member)
+{
+    return (member.ExifDate
+        ?? new DateTimeOffset(new DateTime(member.MtimeTicks, DateTimeKind.Utc)))
+        .ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+static object BuildSimJson(SimReport report, PhashFillResult fill)
+{
+    return new
+    {
+        generated_at = DateTimeOffset.UtcNow,
+        report.Threshold,
+        total_groups = report.Groups.Count,
+        total_files = report.TotalFiles,
+        hashed_now = fill.Hashed,
+        failed = fill.Failed,
+        groups = report.Groups.Select(group => new
+        {
+            max_distance = group.MaxDistance,
+            count = group.Count,
+            wasted_bytes = group.WastedBytes,
+            members = group.Members.Select(member => new
+            {
+                member.Path,
+                member.Name,
+                member.Ext,
+                size_bytes = member.SizeBytes,
+                phash = member.Phash,
+                member.ExifDate,
+                member.ExifCamera,
+                type_mismatch = member.TypeMismatch,
+                web_asset = member.WebAsset,
+            }),
+        }),
+    };
+}
+
 static object BuildNamesJson(NameReport report)
 {
     return new
@@ -441,6 +561,8 @@ static class CliMarkup
     public const string FlagExact = "[green]= exact[/]";
     public const string ColPath = "path";
     public const string ColType = "type";
+    public const string ColSize = "size";
+    public const string ColDate = "date";
     public const string ColFlags = "flags";
     public const int HashPrefixLength = 12;
 }
