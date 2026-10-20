@@ -51,4 +51,11 @@ public interface ICatalog
         CancellationToken ct = default);
     /// <summary>Video/ok rows that already have a fingerprint (for grouping).</summary>
     Task<List<Video.VideoRow>> LoadVideoRowsAsync(long minSize = 0, CancellationToken ct = default);
+    /// <summary>Paths of ebook/ok rows still missing a signature (same retry rule as phash).</summary>
+    Task<List<string>> LoadPendingBookPathsAsync(int batchSize, CancellationToken ct = default);
+    /// <summary>Persist ebook metadata + MinHash signatures; failedPaths get bsig_at set.</summary>
+    Task SaveBookSigsAsync(IReadOnlyList<Books.BookSig> sigs, IReadOnlyList<string> failedPaths,
+        CancellationToken ct = default);
+    /// <summary>Ebook/ok rows that have a signature or metadata attempt (for grouping).</summary>
+    Task<List<Books.BookRow>> LoadBookRowsAsync(long minSize = 0, CancellationToken ct = default);
 }

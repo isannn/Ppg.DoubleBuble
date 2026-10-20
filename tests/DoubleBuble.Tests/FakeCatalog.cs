@@ -2,6 +2,7 @@ using DoubleBuble.Core;
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Dedup;
 using DoubleBuble.Core.Phash;
+using DoubleBuble.Core.Books;
 using DoubleBuble.Core.Video;
 
 namespace DoubleBuble.Tests;
@@ -43,6 +44,8 @@ public sealed class FakeCatalog : ICatalog
             PhashAttempts.Remove(file.Path);
             VideoPrints.Remove(file.Path);
             VideoAttempts.Remove(file.Path);
+            BookSigs.Remove(file.Path);
+            BookAttempts.Remove(file.Path);
         }
         return Task.CompletedTask;
     }
@@ -222,6 +225,60 @@ public sealed class FakeCatalog : ICatalog
                     file.Path, file.Name, file.Ext,
                     file.SizeBytes, file.MtimeTicks,
                     print.DurationSeconds, print.Resolution, print.Codec, print.Hashes,
+                    file.TypeMismatch, file.IsWebAsset);
+            })
+            .ToList();
+        return Task.FromResult(rows);
+    }
+
+    public readonly Dictionary<string, BookSig> BookSigs = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Book paths already attempted — mirrors bsig_at.</summary>
+    public readonly HashSet<string> BookAttempts = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<List<string>> LoadPendingBookPathsAsync(int batchSize, CancellationToken ct = default)
+    {
+        List<string> paths = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && file.FileType == FileTypes.Ebook
+                && !BookSigs.ContainsKey(file.Path)
+                && !BookAttempts.Contains(file.Path))
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Take(batchSize)
+            .Select(file => file.Path)
+            .ToList();
+        return Task.FromResult(paths);
+    }
+
+    public Task SaveBookSigsAsync(IReadOnlyList<BookSig> sigs, IReadOnlyList<string> failedPaths,
+        CancellationToken ct = default)
+    {
+        foreach (BookSig sig in sigs)
+        {
+            BookSigs[sig.Path] = sig;
+            BookAttempts.Add(sig.Path);
+        }
+        foreach (string path in failedPaths)
+        {
+            BookAttempts.Add(path);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<List<BookRow>> LoadBookRowsAsync(long minSize = 0, CancellationToken ct = default)
+    {
+        List<BookRow> rows = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && file.FileType == FileTypes.Ebook
+                && file.SizeBytes >= minSize
+                && BookSigs.ContainsKey(file.Path))
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(file =>
+            {
+                BookSig sig = BookSigs[file.Path];
+                return new BookRow(
+                    file.Path, file.Name, file.Ext,
+                    file.SizeBytes, file.MtimeTicks,
+                    sig.Meta.Title, sig.Meta.Author, sig.Meta.Year, sig.Meta.Words, sig.Signature,
                     file.TypeMismatch, file.IsWebAsset);
             })
             .ToList();

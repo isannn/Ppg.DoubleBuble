@@ -4,6 +4,7 @@ using DoubleBuble.Core.Config;
 using DoubleBuble.Core.Dedup;
 using DoubleBuble.Core.Names;
 using DoubleBuble.Core.Phash;
+using DoubleBuble.Core.Books;
 using DoubleBuble.Core.Scan;
 using DoubleBuble.Core.Video;
 using Microsoft.Extensions.Logging;
@@ -313,6 +314,19 @@ CliResult SimilarList(string[] arguments)
         return CliResult.Usage($"bad --min-size: {minSizeText}");
     }
 
+    double bookThreshold = cfg.BookSimThreshold;
+    string? bookThresholdText = OptionValue(arguments, "--book-threshold");
+    if (bookThresholdText != null)
+    {
+        if (!double.TryParse(bookThresholdText, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double pct)
+            || pct < 0 || pct > 100)
+        {
+            return CliResult.Usage($"bad --book-threshold: {bookThresholdText}");
+        }
+        bookThreshold = pct / 100.0;
+    }
+
     bool asJson = arguments.Contains("--json");
     string connStr = cfg.ConnectionString
         ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
@@ -353,17 +367,30 @@ CliResult SimilarList(string[] arguments)
     List<VideoRow> videoRows = catalog.LoadVideoRowsAsync(minSize).GetAwaiter().GetResult();
     VideoReport videoReport = VideoSimilarityService.BuildVideoReport(videoRows, threshold);
 
+    // stage 3: books
+    int bookPending = catalog.LoadPendingBookPathsAsync(int.MaxValue).GetAwaiter().GetResult().Count;
+    BookFillResult bookFill = new(0, 0);
+    if (bookPending > 0)
+    {
+        AnsiConsole.MarkupLine($"[grey]extracting {bookPending} book(s)…[/]");
+        bookFill = BookSimilarityService.EnsureSigsAsync(catalog, cfg).GetAwaiter().GetResult();
+    }
+    List<BookRow> bookRows = catalog.LoadBookRowsAsync(minSize).GetAwaiter().GetResult();
+    BookReport bookReport = BookSimilarityService.BuildBookReport(bookRows, bookThreshold);
+
     if (asJson)
     {
         Console.WriteLine(JsonSerializer.Serialize(
-            BuildSimJson(photoReport, photoFill, videoReport, videoFill), DedupJson.Options));
+            BuildSimJson(photoReport, photoFill, videoReport, videoFill, bookReport, bookFill),
+            DedupJson.Options));
         return CliResult.Ok;
     }
 
-    if (photoReport.Groups.Count == 0 && videoReport.Groups.Count == 0)
+    if (photoReport.Groups.Count == 0 && videoReport.Groups.Count == 0 && bookReport.Groups.Count == 0)
     {
         return CliResult.Info($"no similar files (threshold {threshold},"
-            + $" {photoReport.TotalFiles} photos + {videoReport.TotalFiles} videos hashed)");
+            + $" {photoReport.TotalFiles} photos + {videoReport.TotalFiles} videos"
+            + $" + {bookReport.TotalFiles} books)");
     }
 
     int index = 0;
@@ -417,12 +444,41 @@ CliResult SimilarList(string[] arguments)
         AnsiConsole.Write(table);
     }
 
+    int bookIndex = 0;
+    foreach (BookGroup group in bookReport.Groups)
+    {
+        bookIndex++;
+        var table = new Table().Border(TableBorder.Rounded)
+            .Title($"[bold]B{bookIndex}[/] {group.Count} books — sim [yellow]{group.MaxSimilarity:P0}[/]"
+                + $" — wasted [yellow]{DedupService.FormatBytes(group.WastedBytes)}[/]");
+        table.AddColumn(CliMarkup.ColPath);
+        table.AddColumn(CliMarkup.ColSize);
+        table.AddColumn(CliMarkup.ColExt);
+        table.AddColumn(CliMarkup.ColTitle);
+        table.AddColumn(CliMarkup.ColFlags);
+        foreach (BookRow member in group.Members)
+        {
+            string label = member.Title is null ? "-" : member.Author is null
+                ? member.Title : $"{member.Author} — {member.Title}";
+            table.AddRow(member.Path.EscapeMarkup(),
+                DedupService.FormatBytes(member.SizeBytes),
+                member.Ext.EscapeMarkup(),
+                label.EscapeMarkup(),
+                JoinFlags(
+                    member.TypeMismatch ? CliMarkup.FlagMismatch : null,
+                    member.WebAsset ? CliMarkup.FlagWebAsset : null));
+        }
+        AnsiConsole.Write(table);
+    }
+
     AnsiConsole.MarkupLine(
         $"[bold]{photoReport.Groups.Count}[/] photo groups, [bold]{photoReport.TotalGrouped}[/] files"
         + $" | [bold]{videoReport.Groups.Count}[/] video groups, [bold]{videoReport.TotalGrouped}[/] files"
-        + $" (threshold {threshold}"
+        + $" | [bold]{bookReport.Groups.Count}[/] book groups, [bold]{bookReport.TotalGrouped}[/] files"
+        + $" (threshold {threshold}/jaccard {bookThreshold:0.##}"
         + (photoFill.Hashed + photoFill.Failed > 0 ? $", photos +{photoFill.Hashed}/-{photoFill.Failed}" : string.Empty)
         + (videoFill.Probed + videoFill.Failed > 0 ? $", videos +{videoFill.Probed}/-{videoFill.Failed}" : string.Empty)
+        + (bookFill.Extracted + bookFill.Failed > 0 ? $", books +{bookFill.Extracted}/-{bookFill.Failed}" : string.Empty)
         + ")");
     return CliResult.Ok;
 }
@@ -440,7 +496,8 @@ static string MemberDate(PhotoRow member)
 }
 
 static object BuildSimJson(SimReport report, PhashFillResult fill,
-    VideoReport videoReport, VideoFillResult videoFill)
+    VideoReport videoReport, VideoFillResult videoFill,
+    BookReport bookReport, BookFillResult bookFill)
 {
     return new
     {
@@ -488,6 +545,30 @@ static object BuildSimJson(SimReport report, PhashFillResult fill,
                 member.Resolution,
                 member.Codec,
                 vphash = member.Hashes,
+                type_mismatch = member.TypeMismatch,
+                web_asset = member.WebAsset,
+            }),
+        }),
+        book_threshold = bookReport.Threshold,
+        book_total_groups = bookReport.Groups.Count,
+        book_total_files = bookReport.TotalFiles,
+        book_extracted_now = bookFill.Extracted,
+        book_failed = bookFill.Failed,
+        book_groups = bookReport.Groups.Select(group => new
+        {
+            max_similarity = group.MaxSimilarity,
+            count = group.Count,
+            wasted_bytes = group.WastedBytes,
+            members = group.Members.Select(member => new
+            {
+                member.Path,
+                member.Name,
+                member.Ext,
+                size_bytes = member.SizeBytes,
+                title = member.Title,
+                author = member.Author,
+                year = member.Year,
+                words = member.Words,
                 type_mismatch = member.TypeMismatch,
                 web_asset = member.WebAsset,
             }),
@@ -648,6 +729,8 @@ static class CliMarkup
     public const string ColDuration = "dur";
     public const string ColRes = "res";
     public const string ColCodec = "codec";
+    public const string ColExt = "ext";
+    public const string ColTitle = "title — author";
     public const string ColFlags = "flags";
     public const int HashPrefixLength = 12;
 }
