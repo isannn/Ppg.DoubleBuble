@@ -118,6 +118,33 @@ public sealed class PgCatalog : ICatalog
         order by path
         """;
 
+    private const string LoadPendingBooksSql = """
+        select path from files
+        where file_type = 'ebook' and status = 'ok' and bsig is null
+          and (bsig_at is null or bsig_at < updated_at)
+        order by id
+        limit @batchSize
+        """;
+
+    private const string SaveBookSigSql = """
+        update files set book_title=@Title, book_author=@Author, book_year=@Year,
+            book_words=@Words, bsig=@Signature, bsig_at=now()
+        where path=@Path
+        """;
+
+    private const string FailBookSigSql =
+        "update files set bsig_at=now() where path=@Path";
+
+    private const string LoadBookRowsSql = """
+        select path, name, ext, size_bytes, mtime_ticks,
+               book_title, book_author, book_year, book_words, bsig,
+               type_mismatch, is_web_asset
+        from files
+        where file_type = 'ebook' and status = 'ok' and bsig_at is not null
+          and size_bytes >= @minSize
+        order by path
+        """;
+
     private const string FinishScanSql = """
         update scans set finished_at=now(), status=@status,
             total_files=@Total, new_files=@New, changed_files=@Changed,
@@ -338,6 +365,64 @@ public sealed class PgCatalog : ICatalog
                 row.duration_seconds, row.resolution, row.video_codec, row.vphash,
                 row.type_mismatch, row.is_web_asset))
             .ToList();
+    }
+
+    public async Task<List<string>> LoadPendingBookPathsAsync(int batchSize, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<string> rows = await conn.QueryAsync<string>(
+            new CommandDefinition(LoadPendingBooksSql, new { batchSize }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task SaveBookSigsAsync(IReadOnlyList<Books.BookSig> sigs,
+        IReadOnlyList<string> failedPaths, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition(SaveBookSigSql,
+            sigs.Select(sig => new
+            {
+                sig.Path,
+                sig.Meta.Title,
+                sig.Meta.Author,
+                sig.Meta.Year,
+                sig.Meta.Words,
+                sig.Signature
+            }),
+            cancellationToken: ct));
+        await conn.ExecuteAsync(new CommandDefinition(FailBookSigSql,
+            failedPaths.Select(path => new { Path = path }),
+            cancellationToken: ct));
+    }
+
+    public async Task<List<Books.BookRow>> LoadBookRowsAsync(long minSize = 0, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<BookMemberRow> rows = await conn.QueryAsync<BookMemberRow>(
+            new CommandDefinition(LoadBookRowsSql, new { minSize }, cancellationToken: ct));
+        return rows
+            .Select(row => new Books.BookRow(
+                row.path, row.name, row.ext,
+                row.size_bytes, row.mtime_ticks,
+                row.book_title, row.book_author, row.book_year, row.book_words, row.bsig,
+                row.type_mismatch, row.is_web_asset))
+            .ToList();
+    }
+
+    private sealed class BookMemberRow
+    {
+        public string path { get; set; } = string.Empty;
+        public string name { get; set; } = string.Empty;
+        public string ext { get; set; } = string.Empty;
+        public long size_bytes { get; set; }
+        public long mtime_ticks { get; set; }
+        public string? book_title { get; set; }
+        public string? book_author { get; set; }
+        public int? book_year { get; set; }
+        public int? book_words { get; set; }
+        public long[] bsig { get; set; } = [];
+        public bool type_mismatch { get; set; }
+        public bool is_web_asset { get; set; }
     }
 
     private sealed class VideoMemberRow
