@@ -49,6 +49,8 @@ doublebuble dedup list --type ebook --min-size 1048576
 doublebuble dedup list --json            # machine-readable report
 doublebuble names                        # same-base-name candidate groups
 doublebuble names --json                 # (name (n).ext / - Copy / _2 markers)
+doublebuble similar                      # near-duplicate photos (pHash)
+doublebuble similar --threshold 6 --json # stricter matching, machine-readable
 doublebuble db migrate / db status       # apply migrations / check schema version
 ```
 
@@ -87,6 +89,29 @@ JSON contract (stable, consumed by future web UI):
 Members sharing a sha256 are flagged `= exact` (json: `exact_dup`);
 different-ext names never group. Same options as `dedup list`; json
 groups carry `base`, `ext`, `count`, `members[]`.
+
+`similar` — near-duplicate *photos* by perceptual hash: fills missing
+64-bit DCT pHashes (`files.phash`, incremental — a failed decode marks
+`phash_at` and retries only after the file changes), then clusters
+photos whose pairwise Hamming distance ≤ threshold via union-find.
+Members are ordered oldest-first (`exif_date` else mtime — probable
+original first); `web_asset`/`type_mismatch` flags surface as usual.
+Options: `--threshold N` (0–64, default config `photoHashThreshold` =
+10), `--min-size`, `--json`.
+
+```json
+{
+  "threshold": 10, "total_groups": 1, "total_files": 4,
+  "hashed_now": 4, "failed": 0,
+  "groups": [{
+    "max_distance": 0, "count": 3, "wasted_bytes": 7174,
+    "members": [{ "path": "…", "size_bytes": 11272,
+                  "phash": -6308961756715880689,
+                  "exif_date": null, "exif_camera": null,
+                  "web_asset": false }]
+  }]
+}
+```
 
 Build: `dotnet build`, tests: `dotnet test` (NUnit),
 publish: `dotnet publish -c Release -r win-x64 --self-contained
