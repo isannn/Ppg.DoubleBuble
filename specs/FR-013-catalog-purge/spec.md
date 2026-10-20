@@ -37,9 +37,9 @@ moved or simply unregistered stay `status=ok` and keep polluting
 
 ## Acceptance criteria
 
-- [ ] AC-1: `catalog purge` after `roots remove` shows orphan rows;
+- [x] AC-1: `catalog purge` after `roots remove` shows orphan rows;
       after `--apply` they no longer appear in `dedup`/`names`/`similar`
-- [ ] AC-2: `--apply --prune` deletes previously-missing rows; freshly
+- [x] AC-2: `--apply --prune` deletes previously-missing rows; freshly
       orphaned rows are only marked missing
-- [ ] AC-3: purge + re-add root + rescan restores rows to `ok`
-- [ ] AC-4: `dotnet test` green incl. FakeCatalog purge tests
+- [x] AC-3: purge + re-add root + rescan restores rows to `ok`
+- [x] AC-4: `dotnet test` green incl. FakeCatalog purge tests
