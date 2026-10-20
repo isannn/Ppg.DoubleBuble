@@ -1,6 +1,6 @@
 # FR-006: Video near-duplicate detection
 
-Status: Approved
+Status: Done
 
 Jira: DB-8 | Branch: `features/FR-006-video-near-dup`
 
