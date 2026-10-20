@@ -62,7 +62,8 @@ public sealed class SimilarityService
     }
 
     /// <summary>Union-find clustering over pairwise Hamming distance.</summary>
-    public static SimReport BuildReport(IReadOnlyList<PhotoRow> rows, int threshold)
+    public static SimReport BuildReport(IReadOnlyList<PhotoRow> rows, int threshold,
+        Keep.KeeperRules? rules = null)
     {
         var clustering = new Clustering(rows.Count);
         for (int i = 0; i < rows.Count; i++)
@@ -77,21 +78,27 @@ public sealed class SimilarityService
             }
         }
 
+        var reasons = new Dictionary<string, List<string>>();
         List<SimGroup> groups = clustering.Components(rows.Count)
             .Where(component => component.Count() > 1)
             .Select(component => new SimGroup(
                 clustering.MaxDistance(component.Key),
-                component
-                    .Select(i => rows[i])
-                    .OrderBy(row => SortKey(row))
-                    .ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
-                    .ToList()))
+                Keep.KeeperService.Apply(
+                    component
+                        .Select(i => rows[i])
+                        .OrderBy(row => SortKey(row))
+                        .ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+                    ToInput, rules, reasons)))
             .OrderByDescending(group => group.Count)
             .ThenByDescending(group => group.WastedBytes)
             .ToList();
 
-        return new SimReport(groups, threshold, rows.Count);
+        return new SimReport(groups, threshold, rows.Count, Dedup.DedupService.ReasonsOf(reasons));
     }
+
+    internal static Keep.KeeperInput ToInput(PhotoRow row) =>
+        new(row.Path, row.Ext, row.SizeBytes, row.MtimeTicks, row.ExifDate);
 
     /// <summary>Probable-original ordering: EXIF date, else file mtime.</summary>
     private static DateTimeOffset SortKey(PhotoRow row)

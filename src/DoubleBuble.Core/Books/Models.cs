@@ -28,7 +28,8 @@ public sealed record BookGroup(
 
 /// <summary>Book near-dup report (threshold as Jaccard 0..1).</summary>
 public sealed record BookReport(
-    IReadOnlyList<BookGroup> Groups, double Threshold, int TotalFiles)
+    IReadOnlyList<BookGroup> Groups, double Threshold, int TotalFiles,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Reasons = null)
 {
     public int TotalGrouped => Groups.Sum(g => g.Count);
 }
