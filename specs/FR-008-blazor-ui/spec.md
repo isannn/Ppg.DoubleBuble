@@ -1,6 +1,6 @@
 # FR-008: Blazor Server review UI
 
-Status: Draft
+Status: Approved
 
 ## Description
 
