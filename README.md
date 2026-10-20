@@ -52,11 +52,20 @@ doublebuble names --json                 # (name (n).ext / - Copy / _2 markers)
 doublebuble similar                      # near-duplicate photos (pHash)
 doublebuble similar --threshold 6 --json # stricter matching, machine-readable
 doublebuble db migrate / db status       # apply migrations / check schema version
+
+dotnet run --project src/DoubleBuble.Web  # review UI → http://localhost:5299
 ```
 
 Config — `doublebuble.json` (default `%APPDATA%\DoubleBuble\`,
 overridable via `--config`): roots, parallelism, exclusions,
 extension→type table. Secrets — env variables only.
+
+Web UI (`src/DoubleBuble.Web`, Blazor Server) — review dashboard:
+`/` catalog stats + last scan, `/duplicates` exact groups, `/similar`
+photo/video/book near-dup groups with photo thumbnails (`/thumb` serves
+only files under configured roots, ≤256 px jpeg). Per-file checkboxes
+accumulate into `/selection` (in-memory per session — destructive
+actions are FR-009's quarantine/dry-run/undo).
 
 Scan: recursive walk of all roots, extension-based classification,
 magic-bytes verification (`type_mismatch`), streaming sha256,
