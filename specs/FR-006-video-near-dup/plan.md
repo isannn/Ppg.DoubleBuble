@@ -1,6 +1,6 @@
 # FR-006 plan: Video near-duplicate detection
 
-Status: Draft
+Status: Approved
 Spec: [spec.md](spec.md) (Approved)
 
 ## Approach
