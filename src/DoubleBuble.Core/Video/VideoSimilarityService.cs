@@ -82,8 +82,10 @@ public static class VideoSimilarityService
     }
 
     /// <summary>Union-find clustering over the similarity predicate.</summary>
-    public static VideoReport BuildVideoReport(IReadOnlyList<VideoRow> rows, int threshold)
+    public static VideoReport BuildVideoReport(IReadOnlyList<VideoRow> rows, int threshold,
+        Keep.KeeperRules? rules = null)
     {
+        var reasons = new Dictionary<string, List<string>>();
         var clustering = new Clustering(rows.Count);
         for (int i = 0; i < rows.Count; i++)
         {
@@ -100,11 +102,13 @@ public static class VideoSimilarityService
             .Where(component => component.Count() > 1)
             .Select(component =>
             {
-                List<VideoRow> members = component
-                    .Select(i => rows[i])
-                    .OrderBy(row => row.MtimeTicks)
-                    .ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                List<VideoRow> members = Keep.KeeperService.Apply(
+                    component
+                        .Select(i => rows[i])
+                        .OrderBy(row => row.MtimeTicks)
+                        .ThenBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
+                        .ToList(),
+                    ToInput, rules, reasons);
                 double spread = members.Max(m => m.DurationSeconds) - members.Min(m => m.DurationSeconds);
                 return new VideoGroup(clustering.MaxDistance(component.Key), spread, members);
             })
@@ -112,7 +116,15 @@ public static class VideoSimilarityService
             .ThenByDescending(group => group.WastedBytes)
             .ToList();
 
-        return new VideoReport(groups, threshold, rows.Count);
+        return new VideoReport(groups, threshold, rows.Count, Dedup.DedupService.ReasonsOf(reasons));
+    }
+
+    internal static Keep.KeeperInput ToInput(VideoRow row)
+    {
+        string[] parts = row.Resolution.Split('x');
+        int? w = parts.Length == 2 && int.TryParse(parts[0], out int pw) ? pw : null;
+        int? h = parts.Length == 2 && int.TryParse(parts[1], out int ph) ? ph : null;
+        return new Keep.KeeperInput(row.Path, row.Ext, row.SizeBytes, row.MtimeTicks, null, w, h);
     }
 
     /// <summary>Worst per-slot distance — the group's closeness metric.</summary>
