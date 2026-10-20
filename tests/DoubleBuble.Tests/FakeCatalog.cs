@@ -1,5 +1,7 @@
+using DoubleBuble.Core;
 using DoubleBuble.Core.Catalog;
 using DoubleBuble.Core.Dedup;
+using DoubleBuble.Core.Phash;
 
 namespace DoubleBuble.Tests;
 
@@ -35,6 +37,9 @@ public sealed class FakeCatalog : ICatalog
         {
             Files[file.Path] = file;
             LastSeen[file.Path] = scanId;
+            // A re-scanned (changed) file is re-hashed — mirrors phash_at < updated_at.
+            Phashes.Remove(file.Path);
+            PhashAttempts.Remove(file.Path);
         }
         return Task.CompletedTask;
     }
@@ -108,6 +113,60 @@ public sealed class FakeCatalog : ICatalog
             .Select(file => new DupRow(
                 file.Path, file.Name, file.Ext, file.FileType,
                 file.SizeBytes, file.TypeMismatch, file.Sha256, file.IsWebAsset))
+            .ToList();
+        return Task.FromResult(rows);
+    }
+
+    public readonly Dictionary<string, PhashSave> Phashes = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Paths already attempted (success or failure) — mirrors phash_at.</summary>
+    public readonly HashSet<string> PhashAttempts = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<List<string>> LoadPendingPhotoPathsAsync(int batchSize, CancellationToken ct = default)
+    {
+        List<string> paths = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && file.FileType == FileTypes.Photo
+                && !Phashes.ContainsKey(file.Path)
+                && !PhashAttempts.Contains(file.Path))
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Take(batchSize)
+            .Select(file => file.Path)
+            .ToList();
+        return Task.FromResult(paths);
+    }
+
+    public Task SavePhashesAsync(IReadOnlyList<PhashSave> hashes, IReadOnlyList<string> failedPaths,
+        CancellationToken ct = default)
+    {
+        foreach (PhashSave hash in hashes)
+        {
+            Phashes[hash.Path] = hash;
+            PhashAttempts.Add(hash.Path);
+        }
+        foreach (string path in failedPaths)
+        {
+            PhashAttempts.Add(path);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task<List<PhotoRow>> LoadPhotoRowsAsync(long minSize = 0, CancellationToken ct = default)
+    {
+        List<PhotoRow> rows = Files.Values
+            .Where(file => file.Status == FileStatus.Ok
+                && file.FileType == FileTypes.Photo
+                && file.SizeBytes >= minSize
+                && Phashes.ContainsKey(file.Path))
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(file =>
+            {
+                PhashSave saved = Phashes[file.Path];
+                return new PhotoRow(
+                    file.Path, file.Name, file.Ext,
+                    file.SizeBytes, file.MtimeTicks, saved.Hash,
+                    saved.ExifDate, saved.ExifCamera,
+                    file.TypeMismatch, file.IsWebAsset);
+            })
             .ToList();
         return Task.FromResult(rows);
     }
