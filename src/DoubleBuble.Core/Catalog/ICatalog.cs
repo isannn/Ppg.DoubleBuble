@@ -15,6 +15,17 @@ public sealed record ScanStats(
     long Total = 0, long New = 0, long Changed = 0, long Unchanged = 0,
     long Missing = 0, long Errors = 0, long TypeMismatch = 0, long WebAssets = 0);
 
+/// <summary>Dashboard row: file counts + bytes per type/status.</summary>
+public sealed record TypeStat(string FileType, FileStatus Status, long Count, long SizeBytes);
+
+/// <summary>Latest completed scan for the dashboard.</summary>
+public sealed record ScanSummary(
+    long Id, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string Status,
+    long TotalFiles, long NewFiles, long ChangedFiles, long Errors, long WebAssets);
+
+/// <summary>Dashboard stats: per-type file stats + last scan.</summary>
+public sealed record CatalogStats(IReadOnlyList<TypeStat> Types, ScanSummary? LastScan);
+
 /// <summary>Catalog abstraction — PgCatalog (Dapper) and an in-memory fake for tests.</summary>
 public interface ICatalog
 {
@@ -58,4 +69,6 @@ public interface ICatalog
         CancellationToken ct = default);
     /// <summary>Ebook/ok rows that have a signature or metadata attempt (for grouping).</summary>
     Task<List<Books.BookRow>> LoadBookRowsAsync(long minSize = 0, CancellationToken ct = default);
+    /// <summary>Dashboard stats: per-type counts/bytes + latest scan summary.</summary>
+    Task<CatalogStats> LoadStatsAsync(CancellationToken ct = default);
 }
