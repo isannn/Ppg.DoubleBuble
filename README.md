@@ -44,6 +44,9 @@ doublebuble db init                      # create DB + apply migrations (DbUp)
 doublebuble roots add D:\books           # scan-root registry
 doublebuble roots list / remove <path>
 doublebuble scan                         # walk roots → PG catalog
+doublebuble scan --parallel 8            # per-run worker override (config default otherwise)
+doublebuble scan --benchmark             # + phase timings, files/sec, bytes/sec
+doublebuble scan --benchmark --json      # machine-readable benchmark
 doublebuble dedup list                   # exact duplicates (size+sha256), grouped
 doublebuble dedup list --type ebook --min-size 1048576
 doublebuble dedup list --json            # machine-readable report
