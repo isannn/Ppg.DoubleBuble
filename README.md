@@ -51,6 +51,8 @@ doublebuble names                        # same-base-name candidate groups
 doublebuble names --json                 # (name (n).ext / - Copy / _2 markers)
 doublebuble similar                      # near-duplicate photos (pHash)
 doublebuble similar --threshold 6 --json # stricter matching, machine-readable
+doublebuble similar --prefer oldest --prefer-root D:\originals
+doublebuble dedup list --exclude "*_files*"   # drop web-asset dirs from groups
 doublebuble db migrate / db status       # apply migrations / check schema version
 
 doublebuble quarantine <paths…>          # dry-run: move to quarantine root
@@ -85,6 +87,14 @@ journal — occupied destination slots are skipped, never overwritten.
 `web_asset` members refuse quarantine unless `--allow-web-assets`;
 `hardlink` is the suggested action for byte-identical duplicates
 (NTFS `CreateHardLink`, crash-safe `.hardlink-tmp` dance).
+
+Keeper rules (FR-010): every group re-ranks members by the configured
+ruleset — config section `keeper` (`preferRoots`, `preferExts`,
+`prefer` oldest|newest, `preferResolution`, `preferSize`) merged with
+CLI flags `--prefer-root`/`--prefer`/`--prefer-res`/`--prefer-size`;
+the winner renders with a `keep` badge and `reasons[]` in `--json`.
+`--include`/`--exclude <glob>` filter group members; groups collapsing
+below 2 members are dropped. Empty ruleset = legacy ordering.
 
 Scan: recursive walk of all roots, extension-based classification,
 magic-bytes verification (`type_mismatch`), streaming sha256,

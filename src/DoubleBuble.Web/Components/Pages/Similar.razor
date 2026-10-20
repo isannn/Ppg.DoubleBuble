@@ -34,8 +34,9 @@ else
             @foreach (PhotoRow m in group.Members)
             {
                 <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes" ShowThumb="true"
+                           Keeper="@(m == group.Members[0] && photos.Reasons is not null)"
                            TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
-                           Extra="@MemberDate(m)" />
+                           Extra="@($"{MemberDate(m)}{ReasonsSuffix(photos, m.Path)}")" />
             }
         </GroupCard>
     }
@@ -51,8 +52,9 @@ else
             @foreach (VideoRow m in group.Members)
             {
                 <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes"
+                           Keeper="@(m == group.Members[0] && videos.Reasons is not null)"
                            TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
-                           Extra="@($"{m.Resolution} {m.Codec} {FormatDur(m.DurationSeconds)}")" />
+                           Extra="@($"{m.Resolution} {m.Codec} {FormatDur(m.DurationSeconds)}{ReasonsSuffix(videos, m.Path)}")" />
             }
         </GroupCard>
     }
@@ -70,8 +72,9 @@ else
                 string label = m.Title is null ? m.Ext
                     : $"{m.Ext} · {(m.Author is null ? m.Title : m.Author + " — " + m.Title)}";
                 <MemberRow Path="@m.Path" SizeBytes="@m.SizeBytes"
+                           Keeper="@(m == group.Members[0] && books.Reasons is not null)"
                            TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
-                           Extra="@label" />
+                           Extra="@($"{label}{ReasonsSuffix(books, m.Path)}")" />
             }
         </GroupCard>
     }
@@ -88,11 +91,11 @@ else
         try
         {
             List<PhotoRow> photoRows = await Catalog.LoadPhotoRowsAsync();
-            photos = SimilarityService.BuildReport(photoRows, Config.PhotoHashThreshold);
+            photos = SimilarityService.BuildReport(photoRows, Config.PhotoHashThreshold, Config.Keeper);
             List<VideoRow> videoRows = await Catalog.LoadVideoRowsAsync();
-            videos = VideoSimilarityService.BuildVideoReport(videoRows, Config.VideoHashThreshold);
+            videos = VideoSimilarityService.BuildVideoReport(videoRows, Config.VideoHashThreshold, Config.Keeper);
             List<BookRow> bookRows = await Catalog.LoadBookRowsAsync();
-            books = BookSimilarityService.BuildBookReport(bookRows, Config.BookSimThreshold);
+            books = BookSimilarityService.BuildBookReport(bookRows, Config.BookSimThreshold, Config.Keeper);
         }
         catch (Exception ex)
         {
@@ -110,4 +113,23 @@ else
     {
         return TimeSpan.FromSeconds(s).ToString(@"hh\:mm\:ss");
     }
+
+    private static string ReasonsSuffix(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? reasons, string path)
+    {
+        if (reasons?.TryGetValue(path, out IReadOnlyList<string>? r) == true && r.Count > 0)
+        {
+            return $" · {string.Join(", ", r)}";
+        }
+        return string.Empty;
+    }
+
+    private static string ReasonsSuffix(SimReport report, string path) =>
+        ReasonsSuffix(report.Reasons, path);
+
+    private static string ReasonsSuffix(VideoReport report, string path) =>
+        ReasonsSuffix(report.Reasons, path);
+
+    private static string ReasonsSuffix(BookReport report, string path) =>
+        ReasonsSuffix(report.Reasons, path);
 }

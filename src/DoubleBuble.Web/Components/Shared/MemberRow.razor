@@ -15,6 +15,10 @@
     {
         <span class="db-extra">@Extra</span>
     }
+    @if (Keeper)
+    {
+        <span class="db-badge db-badge-keep">keep</span>
+    }
     @if (TypeMismatch)
     {
         <span class="db-badge db-badge-mismatch">type_mismatch</span>
@@ -29,6 +33,7 @@
     [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
     [Parameter] public long SizeBytes { get; set; }
     [Parameter] public bool ShowThumb { get; set; }
+    [Parameter] public bool Keeper { get; set; }
     [Parameter] public bool TypeMismatch { get; set; }
     [Parameter] public bool WebAsset { get; set; }
     [Parameter] public string? Extra { get; set; }

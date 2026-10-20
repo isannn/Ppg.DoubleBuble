@@ -20,6 +20,8 @@ public sealed class AppConfig
     /// <summary>Quarantine target root — files are moved here, never deleted.
     /// Auto-excluded from scans. Default: %LOCALAPPDATA%/DoubleBuble/quarantine.</summary>
     public string? QuarantineRoot { get; set; }
+    /// <summary>Keeper-preference rules — which group member to keep (FR-010).</summary>
+    public Keep.KeeperRules? Keeper { get; set; }
     /// <summary>ffmpeg/ffprobe executables — names on PATH or absolute paths.</summary>
     public string FfmpegPath { get; set; } = "ffmpeg";
     public string FfprobePath { get; set; } = "ffprobe";

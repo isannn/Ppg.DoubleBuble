@@ -24,7 +24,8 @@ public sealed record SimGroup(int MaxDistance, IReadOnlyList<PhotoRow> Members)
 
 /// <summary>Near-duplicate report: groups + context.</summary>
 public sealed record SimReport(
-    IReadOnlyList<SimGroup> Groups, int Threshold, int TotalFiles)
+    IReadOnlyList<SimGroup> Groups, int Threshold, int TotalFiles,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Reasons = null)
 {
     public int TotalGrouped => Groups.Sum(g => g.Count);
 }
