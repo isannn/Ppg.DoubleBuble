@@ -34,4 +34,14 @@ public interface ICatalog
     /// <summary>Flat ok-rows for name-similarity analysis (hash may be null for unhashed types).</summary>
     Task<List<Dedup.DupRow>> LoadNameRowsAsync(string? fileType = null, long minSize = 0,
         CancellationToken ct = default);
+    /// <summary>Paths of photo/ok rows still missing a pHash (up to batchSize). A row is
+    /// pending while phash_at is null or older than updated_at — failures are retried
+    /// only after the file changes.</summary>
+    Task<List<string>> LoadPendingPhotoPathsAsync(int batchSize, CancellationToken ct = default);
+    /// <summary>Persist computed pHashes (+EXIF); failedPaths get phash_at set so they
+    /// are not re-attempted until the file changes.</summary>
+    Task SavePhashesAsync(IReadOnlyList<Phash.PhashSave> hashes, IReadOnlyList<string> failedPaths,
+        CancellationToken ct = default);
+    /// <summary>Photo/ok rows that already have a pHash (for similarity grouping).</summary>
+    Task<List<Phash.PhotoRow>> LoadPhotoRowsAsync(long minSize = 0, CancellationToken ct = default);
 }
