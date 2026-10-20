@@ -429,6 +429,11 @@ public sealed class PgCatalog : ICatalog
         return rows.ToList();
     }
 
+    private static string? StripNul(string? value)
+    {
+        return value?.Replace("\0", string.Empty);
+    }
+
     public async Task SaveBookSigsAsync(IReadOnlyList<Books.BookSig> sigs,
         IReadOnlyList<string> failedPaths, CancellationToken ct = default)
     {
@@ -437,8 +442,8 @@ public sealed class PgCatalog : ICatalog
             sigs.Select(sig => new
             {
                 sig.Path,
-                sig.Meta.Title,
-                sig.Meta.Author,
+                Title = StripNul(sig.Meta.Title),
+                Author = StripNul(sig.Meta.Author),
                 sig.Meta.Year,
                 sig.Meta.Words,
                 sig.Signature
