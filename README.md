@@ -90,14 +90,28 @@ Members sharing a sha256 are flagged `= exact` (json: `exact_dup`);
 different-ext names never group. Same options as `dedup list`; json
 groups carry `base`, `ext`, `count`, `members[]`.
 
-`similar` — near-duplicate *photos* by perceptual hash: fills missing
-64-bit DCT pHashes (`files.phash`, incremental — a failed decode marks
-`phash_at` and retries only after the file changes), then clusters
-photos whose pairwise Hamming distance ≤ threshold via union-find.
-Members are ordered oldest-first (`exif_date` else mtime — probable
-original first); `web_asset`/`type_mismatch` flags surface as usual.
-Options: `--threshold N` (0–64, default config `photoHashThreshold` =
-10), `--min-size`, `--json`.
+`similar` — near-duplicates by perceptual hash, two stages:
+
+*photos* — fills missing 64-bit DCT pHashes (`files.phash`, incremental
+— a failed decode marks `phash_at` and retries only after the file
+changes), then clusters photos whose pairwise Hamming distance ≤
+threshold via union-find. Members are ordered oldest-first (`exif_date`
+else mtime — probable original first).
+
+*videos* — probes metadata with `ffprobe` and extracts 4 representative
+frames at 10/40/70/90% with `ffmpeg` (one select-filter pass, `-ss`
+fallback when frame count is unknown), pHashes each frame, and matches
+videos only when durations agree within ±2%/±2 s **and** ≥3 of 4
+corresponding frame slots are within threshold. Stored in
+`duration_seconds`/`resolution`/`video_codec`/`vphash`/`vphash_at`
+(migration 0005) with the same incremental semantics. Missing
+ffmpeg/ffprobe fails cleanly when probing is needed — existing prints
+still render. Broken videos are marked failed, never fatal.
+
+`web_asset`/`type_mismatch` flags surface as usual.
+Options: `--threshold N` (0–64, default `photoHashThreshold`/
+`videoHashThreshold` = 10 in config — CLI value applies to both),
+`--min-size`, `--json` (adds `video_groups` etc.).
 
 ```json
 {

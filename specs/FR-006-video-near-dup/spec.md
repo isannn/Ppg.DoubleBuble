@@ -62,16 +62,16 @@ Groups remain review candidates only — no actions (FR-009/FR-010).
 
 ## Acceptance criteria
 
-- [ ] AC-1: A re-encoded copy of the same clip (different resolution/
+- [x] AC-1: A re-encoded copy of the same clip (different resolution/
        bitrate) groups with the original; an unrelated clip does not.
-- [ ] AC-2: Same clip trimmed >2 % in duration does NOT group.
-- [ ] AC-3: Second `similar` run does not re-probe (cache hit);
+- [x] AC-2: Same clip trimmed >2 % in duration does NOT group.
+- [x] AC-3: Second `similar` run does not re-probe (cache hit);
        `vphash_at` set.
-- [ ] AC-4: `similar --json` carries `video_groups` with duration,
+- [x] AC-4: `similar --json` carries `video_groups` with duration,
        resolution, codec, per-slot distances.
-- [ ] AC-5: Corrupt `.mp4` counted failed; run completes; retried
+- [x] AC-5: Corrupt `.mp4` counted failed; run completes; retried
        only after the file changes.
-- [ ] AC-6: `dotnet test` green: duration filter, ≥3/4 slot rule,
+- [x] AC-6: `dotnet test` green: duration filter, ≥3/4 slot rule,
        union-find on video fingerprints — synthetic fingerprints, no
        real media files needed in tests.
 
