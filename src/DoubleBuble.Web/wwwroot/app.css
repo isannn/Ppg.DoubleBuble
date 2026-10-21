@@ -276,3 +276,61 @@ code { background: var(--db-surface2); padding: 0 0.3rem; border-radius: 3px; }
 .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+
+/* preview overlay panel */
+.db-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.db-preview {
+    width: 900px;
+    max-width: 92vw;
+    height: 720px;
+    max-height: 88vh;
+    background: var(--db-surface);
+    border: 1px solid var(--db-border);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+}
+
+.db-preview-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--db-border);
+    background: var(--db-surface2);
+    border-radius: 8px 8px 0 0;
+}
+
+.db-preview-actions { display: flex; gap: 0.35rem; }
+.db-preview-nav { min-width: 2.2rem; font-size: 1rem; }
+
+.db-preview-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 0.6rem;
+}
+
+.db-preview .db-preview-foot {
+    padding: 0.45rem 0.9rem;
+    border-top: 1px solid var(--db-border);
+    font-size: 0.78rem;
+    color: var(--db-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

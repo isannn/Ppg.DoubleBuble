@@ -91,25 +91,20 @@ public static partial class PreviewService
         }
     }
 
-    /// <summary>Rasterize PDF page 1 → PNG via Telerik Documents Fixed.</summary>
+    /// <summary>Rasterize PDF page 1 → PNG via PDFium (PDFtoImage).</summary>
     private static async Task<byte[]?> RenderPdfFirstPageAsync(string path, CancellationToken ct)
     {
         try
         {
-            var provider = new Telerik.Windows.Documents.Fixed.FormatProviders.Pdf.PdfFormatProvider();
-            Telerik.Windows.Documents.Fixed.Model.RadFixedDocument doc;
-            await using (FileStream fs = File.OpenRead(path))
+            return await Task.Run(() =>
             {
-                doc = provider.Import(fs);
-            }
-            if (doc.Pages.Count == 0)
-            {
-                return null;
-            }
-            var img = new Telerik.Documents.Fixed.FormatProviders.Image.Skia.SkiaImageFormatProvider();
-            using var ms = new MemoryStream();
-            await img.ExportAsync(doc.Pages[0], ms).ConfigureAwait(false);
-            return ms.ToArray();
+                using var fs = File.OpenRead(path);
+                using var bitmap = PDFtoImage.Conversion.ToImage(fs, page: 0);
+                using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 85);
+                using var ms = new MemoryStream();
+                encoded.SaveTo(ms);
+                return (byte[]?)ms.ToArray();
+            }, ct).ConfigureAwait(false);
         }
         catch (Exception)
         {

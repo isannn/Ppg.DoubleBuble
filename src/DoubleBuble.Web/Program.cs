@@ -8,7 +8,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
-builder.Services.AddTelerikBlazor();
 
 AppConfig appConfig = new AppConfigStore().Load();
 builder.Services.AddSingleton(appConfig);

@@ -5,21 +5,20 @@
 @inject PreviewCache Cache
 @implements IDisposable
 
-<TelerikWindow Visible="true" Modal="true" Width="900px" Height="720px"
-               Centered="true" ShowCloseButton="false">
-    <WindowTitle>
-        <span class="db-preview-title">
-            @FileName <span class="db-extra">@(Index + 1)/@Paths.Count</span>
-        </span>
-    </WindowTitle>
-    <WindowActions>
-        <button class="db-btn db-preview-nav" disabled="@(Index <= 0)"
-                @onclick="() => Move(-1)">‹</button>
-        <button class="db-btn db-preview-nav" disabled="@(Index >= Paths.Count - 1)"
-                @onclick="() => Move(1)">›</button>
-        <button class="db-btn" @onclick="Close">✕</button>
-    </WindowActions>
-    <WindowContent>
+<div class="db-overlay" @onclick="Close">
+    <div class="db-preview" @onclick:stopPropagation>
+        <div class="db-preview-head">
+            <span class="db-preview-title">
+                @FileName <span class="db-extra">@(Index + 1)/@Paths.Count</span>
+            </span>
+            <span class="db-preview-actions">
+                <button class="db-btn db-preview-nav" disabled="@(Index <= 0)"
+                        @onclick="() => Move(-1)">‹</button>
+                <button class="db-btn db-preview-nav" disabled="@(Index >= Paths.Count - 1)"
+                        @onclick="() => Move(1)">›</button>
+                <button class="db-btn" @onclick="Close">✕</button>
+            </span>
+        </div>
         <div class="db-preview-body">
             @if (meta is null)
             {
@@ -44,15 +43,20 @@
             {
                 <img class="db-preview-img" src="/thumb?path=@Uri.EscapeDataString(CurrentPath)" alt="" />
             }
+            else if (meta.Kind == PreviewKind.Pdf)
+            {
+                <iframe class="db-preview-frame"
+                        src="/preview/data?path=@Uri.EscapeDataString(CurrentPath)#page=1"></iframe>
+            }
             else
             {
                 <img class="db-preview-img"
                      src="/preview/data?path=@Uri.EscapeDataString(CurrentPath)" alt="" />
             }
         </div>
-        <div class="db-preview-foot db-path">@CurrentPath</div>
-    </WindowContent>
-</TelerikWindow>
+        <div class="db-preview-foot">@CurrentPath</div>
+    </div>
+</div>
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<string> Paths { get; set; } = [];
