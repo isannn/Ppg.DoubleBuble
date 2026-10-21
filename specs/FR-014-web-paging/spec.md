@@ -1,6 +1,6 @@
 # FR-014: Web list paging, report cache, member preview
 
-Status: Draft
+Status: Approved
 Jira: DB-14
 
 ## Problem
