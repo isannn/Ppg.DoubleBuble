@@ -35,6 +35,19 @@ public sealed class PgCatalog : ICatalog
         where root = any(@roots) and last_seen_scan < @scanId and status <> 'missing'
         """;
 
+    private const string OrphanRootsSql = """
+        select root, count(*)::bigint as files, coalesce(sum(size_bytes),0)::bigint as bytes
+        from files where not (root = any(@activeRoots))
+        group by root order by root
+        """;
+
+    private const string MarkOrphansMissingSql = """
+        update files set status='missing', updated_at=now()
+        where root = any(@roots) and status <> 'missing'
+        """;
+
+    private const string PruneMissingSql = "delete from files where status='missing'";
+
     private const string LogErrorSql =
         "insert into scan_errors(scan_id, path, message) values(@scanId, @path, @message)";
 
@@ -247,6 +260,31 @@ public sealed class PgCatalog : ICatalog
             new { roots, scanId }, cancellationToken: ct));
     }
 
+    public async Task<List<OrphanRoot>> LoadOrphanRootsAsync(IReadOnlyList<string> activeRoots, CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        IEnumerable<OrphanRoot> rows = await conn.QueryAsync<OrphanRoot>(
+            new CommandDefinition(OrphanRootsSql, new { activeRoots }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<long> MarkOrphansMissingAsync(IReadOnlyList<string> roots, CancellationToken ct = default)
+    {
+        if (roots.Count == 0)
+        {
+            return 0;
+        }
+        await using var conn = await OpenAsync(ct);
+        return await conn.ExecuteAsync(new CommandDefinition(MarkOrphansMissingSql,
+            new { roots }, cancellationToken: ct));
+    }
+
+    public async Task<long> PruneMissingAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        return await conn.ExecuteAsync(new CommandDefinition(PruneMissingSql, cancellationToken: ct));
+    }
+
     public async Task LogErrorAsync(long scanId, string path, string message, CancellationToken ct = default)
     {
         await using var conn = await OpenAsync(ct);
@@ -319,7 +357,7 @@ public sealed class PgCatalog : ICatalog
             {
                 hash.Path,
                 hash.Hash,
-                hash.ExifDate,
+                ExifDate = hash.ExifDate?.ToUniversalTime(),
                 hash.ExifCamera
             }),
             cancellationToken: ct));
@@ -391,6 +429,11 @@ public sealed class PgCatalog : ICatalog
         return rows.ToList();
     }
 
+    private static string? StripNul(string? value)
+    {
+        return value?.Replace("\0", string.Empty);
+    }
+
     public async Task SaveBookSigsAsync(IReadOnlyList<Books.BookSig> sigs,
         IReadOnlyList<string> failedPaths, CancellationToken ct = default)
     {
@@ -399,8 +442,8 @@ public sealed class PgCatalog : ICatalog
             sigs.Select(sig => new
             {
                 sig.Path,
-                sig.Meta.Title,
-                sig.Meta.Author,
+                Title = StripNul(sig.Meta.Title),
+                Author = StripNul(sig.Meta.Author),
                 sig.Meta.Year,
                 sig.Meta.Words,
                 sig.Signature

@@ -38,6 +38,9 @@ public sealed record ScanSummary(
 /// <summary>Dashboard stats: per-type file stats + last scan.</summary>
 public sealed record CatalogStats(IReadOnlyList<TypeStat> Types, ScanSummary? LastScan);
 
+/// <summary>Rows grouped under a root that is no longer in the scan-root list.</summary>
+public sealed record OrphanRoot(string Root, long Files, long Bytes);
+
 /// <summary>Catalog abstraction — PgCatalog (Dapper) and an in-memory fake for tests.</summary>
 public interface ICatalog
 {
@@ -49,6 +52,12 @@ public interface ICatalog
     Task TouchAsync(IReadOnlyList<string> paths, long scanId, CancellationToken ct = default);
     /// <summary>Files under current roots not seen in this scan → missing.</summary>
     Task<long> MarkMissingAsync(IReadOnlyList<string> roots, long scanId, CancellationToken ct = default);
+    /// <summary>Catalog rows whose root is no longer configured, grouped per root.</summary>
+    Task<List<OrphanRoot>> LoadOrphanRootsAsync(IReadOnlyList<string> activeRoots, CancellationToken ct = default);
+    /// <summary>Rows under the given (orphan) roots → status=missing.</summary>
+    Task<long> MarkOrphansMissingAsync(IReadOnlyList<string> roots, CancellationToken ct = default);
+    /// <summary>Hard-delete rows already missing. Returns deleted count.</summary>
+    Task<long> PruneMissingAsync(CancellationToken ct = default);
     Task LogErrorAsync(long scanId, string path, string message, CancellationToken ct = default);
     Task FinishScanAsync(long scanId, ScanStats stats, string status, CancellationToken ct = default);
     /// <summary>Member rows of exact-duplicate groups (status=ok, sha256 not null, 2+ per key).</summary>

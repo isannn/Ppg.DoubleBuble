@@ -1,5 +1,9 @@
 [bold]doublebuble[/] — photo/video/e-book deduplicator
   roots list | roots add <path> | roots remove <path>
+  catalog purge — clean rows of removed roots
+                  [--apply] mark orphan rows missing (dry-run without)
+                  [--prune] additionally delete rows already missing
+                  [--json]  machine-readable output
   db init | db migrate | db status
   scan — walk roots into the catalog
          [--parallel N] override worker count for this run

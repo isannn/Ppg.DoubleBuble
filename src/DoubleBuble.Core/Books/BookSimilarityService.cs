@@ -35,8 +35,20 @@ public static class BookSimilarityService
 
             var sigs = new ConcurrentBag<BookSig>();
             var failures = new ConcurrentBag<string>();
+            string markerPath = Path.Combine(Path.GetTempPath(), "dbl_extract_marker.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(markerPath)!);
             await Parallel.ForEachAsync(pending, parallel, (path, token) =>
             {
+                try
+                {
+                    // crash forensics: last appended paths identify files that kill the
+                    // process (StackOverflow etc. — uncatchable), so they can be skipped
+                    File.AppendAllText(markerPath, path + "\n");
+                }
+                catch (Exception)
+                {
+                    // marker is best-effort diagnostics, never fatal
+                }
                 try
                 {
                     string ext = Path.GetExtension(path).TrimStart('.');
