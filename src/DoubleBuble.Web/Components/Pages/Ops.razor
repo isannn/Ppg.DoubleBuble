@@ -4,6 +4,7 @@
 @using DoubleBuble.Core.Config
 @inject ICatalog Catalog
 @inject AppConfig Cfg
+@inject Services.ReportCache Reports
 
 <PageTitle>DoubleBuble — ops</PageTitle>
 
@@ -92,6 +93,7 @@ else
         try
         {
             await QuarantineService.UndoAsync(Catalog, Cfg, opId);
+            Reports.Invalidate();
             await LoadAsync();
         }
         finally
