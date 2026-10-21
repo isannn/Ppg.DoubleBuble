@@ -1,0 +1,67 @@
+@namespace DoubleBuble.Web.Components.Shared
+
+@if (PageCount > 1)
+{
+    <nav class="db-pager">
+        <a class="db-pager-btn @(Page <= 1 ? "db-disabled" : null)"
+           href="@Href(1)">«</a>
+        <a class="db-pager-btn @(Page <= 1 ? "db-disabled" : null)"
+           href="@Href(Page - 1)">‹</a>
+        @foreach (int p in Pages())
+        {
+            if (p < 0)
+            {
+                <span class="db-pager-gap">…</span>
+            }
+            else
+            {
+                <a class="db-pager-btn @(p == Page ? "db-current" : null)"
+                   href="@Href(p)">@p</a>
+            }
+        }
+        <a class="db-pager-btn @(Page >= PageCount ? "db-disabled" : null)"
+           href="@Href(Page + 1)">›</a>
+        <a class="db-pager-btn @(Page >= PageCount ? "db-disabled" : null)"
+           href="@Href(PageCount)">»</a>
+        <span class="db-pager-info">@Page / @PageCount · @TotalItems</span>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public int TotalItems { get; set; }
+    [Parameter, EditorRequired] public int Page { get; set; }
+    [Parameter] public int PageSize { get; set; } = 50;
+    [Parameter, EditorRequired] public Func<int, string> Href { get; set; } = _ => "#";
+
+    public int PageCount => Math.Max(1, (int)Math.Ceiling(TotalItems / (double)Math.Max(1, PageSize)));
+
+    /// <summary>Windowed page numbers: first, last, current±2; -1 = ellipsis gap.</summary>
+    private IEnumerable<int> Pages()
+    {
+        var set = new SortedSet<int> { 1, PageCount };
+        for (int p = Page - 2; p <= Page + 2; p++)
+        {
+            if (p >= 1 && p <= PageCount)
+            {
+                set.Add(p);
+            }
+        }
+        int prev = 0;
+        foreach (int p in set)
+        {
+            if (prev > 0 && p - prev > 1)
+            {
+                yield return -1;
+            }
+            yield return p;
+            prev = p;
+        }
+    }
+
+    /// <summary>Clamp a requested page into [1, PageCount].</summary>
+    public static int Clamp(int page, int totalItems, int pageSize)
+    {
+        int count = Math.Max(1, (int)Math.Ceiling(totalItems / (double)Math.Max(1, pageSize)));
+        return Math.Clamp(page, 1, count);
+    }
+}

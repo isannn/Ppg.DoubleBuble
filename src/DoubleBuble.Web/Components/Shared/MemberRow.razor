@@ -10,6 +10,10 @@
         <img class="db-thumb" src="/thumb?path=@Uri.EscapeDataString(Path)" loading="lazy" alt="" />
     }
     <span class="db-path">@Path</span>
+    @if (OnPreview.HasDelegate)
+    {
+        <button class="db-btn db-btn-preview" @onclick="OnPreview" title="preview">⧉</button>
+    }
     <span>@DedupService.FormatBytes(SizeBytes)</span>
     @if (Extra is not null)
     {
@@ -37,4 +41,5 @@
     [Parameter] public bool TypeMismatch { get; set; }
     [Parameter] public bool WebAsset { get; set; }
     [Parameter] public string? Extra { get; set; }
+    [Parameter] public EventCallback OnPreview { get; set; }
 }

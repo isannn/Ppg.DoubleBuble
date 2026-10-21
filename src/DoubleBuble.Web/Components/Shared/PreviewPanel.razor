@@ -1,0 +1,106 @@
+@namespace DoubleBuble.Web.Components.Shared
+@using DoubleBuble.Core.Preview
+@using DoubleBuble.Web.Services
+@inject PathGuard Guard
+@inject PreviewCache Cache
+@implements IDisposable
+
+<TelerikWindow Visible="true" Modal="true" Width="900px" Height="720px"
+               Centered="true" ShowCloseButton="false">
+    <WindowTitle>
+        <span class="db-preview-title">
+            @FileName <span class="db-extra">@(Index + 1)/@Paths.Count</span>
+        </span>
+    </WindowTitle>
+    <WindowActions>
+        <button class="db-btn db-preview-nav" disabled="@(Index <= 0)"
+                @onclick="() => Move(-1)">‹</button>
+        <button class="db-btn db-preview-nav" disabled="@(Index >= Paths.Count - 1)"
+                @onclick="() => Move(1)">›</button>
+        <button class="db-btn" @onclick="Close">✕</button>
+    </WindowActions>
+    <WindowContent>
+        <div class="db-preview-body">
+            @if (meta is null)
+            {
+                <p><em>loading…</em></p>
+            }
+            else if (meta.Kind == PreviewKind.Meta)
+            {
+                <div class="db-preview-meta">
+                    <h3>@(meta.Title ?? FileName)</h3>
+                    @if (meta.Author is not null)
+                    {
+                        <p>@meta.Author</p>
+                    }
+                    @if (meta.Year is not null)
+                    {
+                        <p>@meta.Year</p>
+                    }
+                    <p class="db-extra">no visual preview for this format</p>
+                </div>
+            }
+            else if (meta.Kind == PreviewKind.Photo)
+            {
+                <img class="db-preview-img" src="/thumb?path=@Uri.EscapeDataString(CurrentPath)" alt="" />
+            }
+            else
+            {
+                <img class="db-preview-img"
+                     src="/preview/data?path=@Uri.EscapeDataString(CurrentPath)" alt="" />
+            }
+        </div>
+        <div class="db-preview-foot db-path">@CurrentPath</div>
+    </WindowContent>
+</TelerikWindow>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<string> Paths { get; set; } = [];
+    [Parameter, EditorRequired] public int Index { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private PreviewResult? meta;
+    private CancellationTokenSource _cts = new();
+
+    private string CurrentPath => Paths[Index];
+    private string FileName => System.IO.Path.GetFileName(CurrentPath);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        meta = null;
+        try
+        {
+            if (!Cache.TryGet(CurrentPath, out PreviewResult? cached))
+            {
+                string ext = System.IO.Path.GetExtension(CurrentPath).TrimStart('.');
+                cached = await PreviewService.GetAsync(CurrentPath, ext, _cts.Token);
+                Cache.Put(CurrentPath, cached);
+            }
+            meta = cached;
+        }
+        catch (Exception)
+        {
+            meta = new PreviewResult(PreviewKind.Meta,
+                Title: System.IO.Path.GetFileNameWithoutExtension(CurrentPath));
+        }
+    }
+
+    private async Task Move(int delta)
+    {
+        int next = Math.Clamp(Index + delta, 0, Paths.Count - 1);
+        if (next != Index)
+        {
+            Index = next;
+            await LoadAsync();
+        }
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    public void Dispose() => _cts.Cancel();
+}

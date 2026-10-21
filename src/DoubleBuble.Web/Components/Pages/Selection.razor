@@ -6,6 +6,7 @@
 @inject SelectionState Sel
 @inject ICatalog Catalog
 @inject AppConfig Cfg
+@inject ReportCache Reports
 
 <PageTitle>DoubleBuble — selection</PageTitle>
 
@@ -107,6 +108,7 @@ else
         try
         {
             applied = await QuarantineService.ApplyAsync(Catalog, Cfg, plan);
+            Reports.Invalidate();
             foreach (ActionItem item in applied.Items)
             {
                 if (item.Status == ItemStatus.Moved)

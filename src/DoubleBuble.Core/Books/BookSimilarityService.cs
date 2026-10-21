@@ -89,21 +89,20 @@ public static class BookSimilarityService
             && Normalize.Meta(a.Author) == Normalize.Meta(b.Author);
     }
 
-    /// <summary>Union-find clustering over the similarity predicate.</summary>
+    /// <summary>Union-find clustering over the similarity predicate.
+    /// Candidate pairs come from LSH banding (32 bands × 4 rows) plus equal
+    /// normalized (title, author) buckets — not an O(n²) sweep.</summary>
     public static BookReport BuildBookReport(IReadOnlyList<BookRow> rows, double threshold,
         Keep.KeeperRules? rules = null)
     {
         var reasons = new Dictionary<string, List<string>>();
         var clustering = new Clustering(rows.Count);
-        for (int i = 0; i < rows.Count; i++)
+        foreach ((int i, int j) in CandidatePairs(rows))
         {
-            for (int j = i + 1; j < rows.Count; j++)
+            if (AreSimilar(rows[i], rows[j], threshold))
             {
-                if (AreSimilar(rows[i], rows[j], threshold))
-                {
-                    double similarity = EstimatedSimilarity(rows[i], rows[j]);
-                    clustering.Union(i, j, (int)((1.0 - similarity) * 1000));
-                }
+                double similarity = EstimatedSimilarity(rows[i], rows[j]);
+                clustering.Union(i, j, (int)((1.0 - similarity) * 1000));
             }
         }
 
@@ -126,6 +125,76 @@ public static class BookSimilarityService
             .ToList();
 
         return new BookReport(groups, threshold, rows.Count, Dedup.DedupService.ReasonsOf(reasons));
+    }
+
+    /// <summary>LSH banding (32×4) over MinHash signatures + exact
+    /// (title,author) buckets for meta-only matches. Yields each pair once.</summary>
+    internal static IEnumerable<(int, int)> CandidatePairs(IReadOnlyList<BookRow> rows)
+    {
+        const int Bands = 32;
+        const int RowsPerBand = MinHash.SignatureLength / Bands; // 4
+
+        var pairs = new HashSet<(int, int)>();
+        var buckets = new Dictionary<ulong, List<int>>();
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            long[] sig = rows[i].Signature;
+            if (sig.Length != MinHash.SignatureLength)
+            {
+                continue;
+            }
+            for (int b = 0; b < Bands; b++)
+            {
+                ulong key = BucketHash(sig, b, RowsPerBand);
+                if (!buckets.TryGetValue(key, out List<int>? bucket))
+                {
+                    buckets[key] = bucket = [];
+                }
+                foreach (int j in bucket)
+                {
+                    pairs.Add(j < i ? (j, i) : (i, j));
+                }
+                bucket.Add(i);
+            }
+        }
+
+        // exact (title, author) equality — covers books without signatures too
+        var metaBuckets = new Dictionary<(string, string), List<int>>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            string title = Normalize.Meta(rows[i].Title);
+            string author = Normalize.Meta(rows[i].Author);
+            if (title.Length < MinTitleLength || author.Length == 0)
+            {
+                continue;
+            }
+            var key = (title, author);
+            if (!metaBuckets.TryGetValue(key, out List<int>? bucket))
+            {
+                metaBuckets[key] = bucket = [];
+            }
+            foreach (int j in bucket)
+            {
+                pairs.Add(j < i ? (j, i) : (i, j));
+            }
+            bucket.Add(i);
+        }
+
+        return pairs;
+    }
+
+    private static ulong BucketHash(long[] sig, int band, int rowsPerBand)
+    {
+        unchecked
+        {
+            ulong h = 14695981039346656037UL ^ (ulong)band;
+            for (int r = 0; r < rowsPerBand; r++)
+            {
+                h = (h ^ (ulong)sig[band * rowsPerBand + r]) * 1099511628211UL;
+            }
+            return h;
+        }
     }
 
     internal static Keep.KeeperInput ToInput(BookRow row) =>
