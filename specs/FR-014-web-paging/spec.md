@@ -1,6 +1,6 @@
 # FR-014: Web list paging, report cache, member preview
 
-Status: Approved
+Status: Approved (implemented)
 Jira: DB-14
 
 ## Problem
@@ -114,20 +114,20 @@ thumbnails; books/videos show only path + metadata).
 
 ## Acceptance criteria
 
-- [ ] `/similar` on the real catalog renders first paint with ≤ page-size
+- [x] `/similar` on the real catalog renders first paint with ≤ page-size
       groups per section (no multi-thousand DOM).
-- [ ] Pager navigation works per section via query params; deep link
+- [x] Pager navigation works per section via query params; deep link
       `/similar?bpage=2` shows the second book page.
-- [ ] Navigating between pages does not re-run `LoadBookRowsAsync` (single
+- [x] Navigating between pages does not re-run `LoadBookRowsAsync` (single
       query per circuit data-load; verified via test or instrumentation).
-- [ ] `/duplicates` paginates the same way (`?page=`).
-- [ ] Clicking preview on a book member shows its cover/first page; `‹`/`›`
+- [x] `/duplicates` paginates the same way (`?page=`).
+- [x] Clicking preview on a book member shows its cover/first page; `‹`/`›`
       switches between members of the same group.
-- [ ] `GET /preview` rejects paths outside configured roots (403) and missing
+- [x] `GET /preview` rejects paths outside configured roots (403) and missing
       files (404); djvu/mobi show a metadata card instead of an image.
-- [ ] After `quarantine`/selection mutations the cache is invalidated and
+- [x] After `quarantine`/selection mutations the cache is invalidated and
       fresh data shows on next load.
-- [ ] Whole UI renders in the dark theme; Telerik widgets (pager/window)
+- [x] Whole UI renders in the dark theme; Telerik widgets (pager/window)
       resolve from the local package source — or the build cleanly skips them
       if the package is missing.
-- [ ] `dotnet test` green.
+- [x] `dotnet test` green.
