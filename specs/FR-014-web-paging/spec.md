@@ -44,7 +44,9 @@ thumbnails; books/videos show only path + metadata).
   of candidate duplicates.
 - Preview kinds by extension (graceful fallback to a metadata card —
   title/author/year/size/path — when a renderer is unavailable):
-  - `pdf` — serve the raw file, embedded via `<iframe>` + `#page=1`
+  - `pdf` — first page rasterized to PNG via `Telerik.Documents.Fixed`
+    (`PdfFormatProvider` + Skia export, present in the licensed Telerik
+    distribution); fallback: raw file in `<iframe>` + `#page=1`
     (browser-native PDF viewer);
   - `epub` — cover image extracted from the OPF manifest
     (`meta name="cover"` / `properties="cover-image"`, fallback: largest
@@ -62,6 +64,25 @@ thumbnails; books/videos show only path + metadata).
 - Preview bytes are cheap-cached in memory (bounded LRU, e.g. 64 items) so
   `‹`/`›` switching is instant; invalidated together with `ReportCache`.
 
+### D. Dark theme + Telerik UI for Blazor
+
+- The web UI gets a coherent **dark theme**: CSS custom-property tokens
+  (surface/bg/accent/muted), applied to layout, nav, group cards, member rows,
+  badges, pager, preview panel. Style direction: dark neutral surfaces, muted
+  borders, single accent color — inspired by modern dark dev-tool UIs.
+- **Telerik UI for Blazor** (licensed distribution at
+  `I:\tor\soft\telerik\` — local `.nupkg` NuGet source; license key file
+  `telerik-license.txt` is referenced locally, never committed) is used where
+  it clearly helps:
+  - `TelerikPager` for paging controls,
+  - `TelerikWindow`/dialog for the preview panel,
+  - theme CSS variables aligned with our dark tokens.
+- Our `GroupCard`/`MemberRow` components stay (custom layout); Telerik widgets
+  are adopted selectively — no wholesale rewrite to grids.
+- `nuget.config` gains a local package source pointing at the distribution
+  folder; if the Blazor UI package is absent, the feature ships the CSS theme
+  without Telerik widgets and the suite wiring becomes a follow-up.
+
 ## Non-goals
 
 - SQL-level paging of member rows (grouping is in-memory by design; the heavy
@@ -70,6 +91,7 @@ thumbnails; books/videos show only path + metadata).
 - Full in-browser ebook readers (epub.js etc.) — first-page/cover visual is
   enough for duplicate confirmation.
 - DJVU page rendering without an external decoder.
+- Migrating the whole UI onto Telerik grids/forms (selective adoption only).
 - Changes to CLI reports or JSON output.
 
 ## Functional requirements
@@ -82,6 +104,8 @@ thumbnails; books/videos show only path + metadata).
 - `PreviewService` (Core): `PreviewResult Get(path)` →
   `{ kind: image|pdf|meta, bytes?, contentType?, meta }`; extension dispatch +
   cover/frame extraction; throws/none → meta card.
+- Dark theme via CSS tokens on `app.css` + a `telerik` Blazor script/css
+  reference when the suite package resolves.
 - `GET /preview?path=…` minimal API endpoint in the web app: root-membership
   validation, streams bytes, correct content type.
 - `GroupCard`/`MemberRow`: a `preview` affordance per member opens
@@ -103,4 +127,7 @@ thumbnails; books/videos show only path + metadata).
       files (404); djvu/mobi show a metadata card instead of an image.
 - [ ] After `quarantine`/selection mutations the cache is invalidated and
       fresh data shows on next load.
+- [ ] Whole UI renders in the dark theme; Telerik widgets (pager/window)
+      resolve from the local package source — or the build cleanly skips them
+      if the package is missing.
 - [ ] `dotnet test` green.
