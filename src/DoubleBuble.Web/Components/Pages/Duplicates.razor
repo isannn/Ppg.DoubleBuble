@@ -1,10 +1,9 @@
 @page "/duplicates"
-@using DoubleBuble.Core.Catalog
 @using DoubleBuble.Core.Dedup
 @using DoubleBuble.Web.Components.Shared
 @using DoubleBuble.Core.Config
-@inject ICatalog Catalog
-@inject AppConfig Cfg
+@using DoubleBuble.Web.Services
+@inject ReportCache Reports
 
 <PageTitle>DoubleBuble — duplicates</PageTitle>
 
@@ -27,10 +26,13 @@ else
     <p>@report.Groups.Count groups · @report.Stats.Files files ·
        wasted @DedupService.FormatBytes(report.Stats.WastedBytes)</p>
 
-    int index = 0;
-    foreach (DupGroup group in report.Groups)
+    <Pager TotalItems="@report.Groups.Count" Page="@curPage" PageSize="@PageSize"
+           Href="@DuplicatesHref" />
+
+    @foreach ((DupGroup group, int gi) in PageSlice(report.Groups)
+        .Select((g, i) => (g, i)))
     {
-        index++;
+        int index = (curPage - 1) * PageSize + gi + 1;
         <GroupCard Title="@($"#{index} {group.Count} × {DedupService.FormatBytes(group.SizeBytes)}")"
                    Subtitle="@($"wasted {DedupService.FormatBytes(group.WastedBytes)}")"
                    OrderedPaths="@group.Members.Select(m => m.Path).ToList()">
@@ -40,31 +42,62 @@ else
                            ShowThumb="@(m.FileType == "photo")"
                            Keeper="@(m == group.Members[0] && report.Reasons is not null)"
                            TypeMismatch="@m.TypeMismatch" WebAsset="@m.WebAsset"
+                           OnPreview="@(() => OpenPreview(group.Members.Select(x => x.Path).ToList(), m.Path))"
                            Extra="@($"{m.Ext} · sha {group.Sha256Hex[..8]}{ReasonsSuffix(m.Path)}")" />
             }
         </GroupCard>
     }
+
+    <Pager TotalItems="@report.Groups.Count" Page="@curPage" PageSize="@PageSize"
+           Href="@DuplicatesHref" />
+}
+
+@if (previewPaths is not null)
+{
+    <PreviewPanel Paths="@previewPaths" Index="@previewIndex" OnClose="@ClosePreview" />
 }
 
 @code {
+    private const int PageSize = 50;
+
+    [SupplyParameterFromQuery(Name = "page")] public int PageQ { get; set; }
+
     private DupReport? report;
     private string? error;
+    private int curPage = 1;
+
+    private List<string>? previewPaths;
+    private int previewIndex;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            List<DupRow> rows = await Catalog.LoadDuplicatesAsync();
-            var reasons = new Dictionary<string, List<string>>();
-            var groups = DedupService.GroupRows(rows, Cfg.Keeper, reasons);
-            report = new DupReport(groups,
-                new DupStats(groups.Count, groups.Sum(g => g.Count), groups.Sum(g => g.WastedBytes)),
-                DedupService.ReasonsOf(reasons));
+            report = await Reports.DuplicatesAsync();
+            curPage = Pager.Clamp(PageQ <= 0 ? 1 : PageQ, report.Groups.Count, PageSize);
         }
         catch (Exception ex)
         {
             error = ex.Message;
         }
+    }
+
+    private static string DuplicatesHref(int p) => "/duplicates?page=" + p;
+
+    private IEnumerable<DupGroup> PageSlice(IReadOnlyList<DupGroup> groups)
+    {
+        return groups.Skip((curPage - 1) * PageSize).Take(PageSize);
+    }
+
+    private void OpenPreview(List<string> paths, string current)
+    {
+        previewPaths = paths;
+        previewIndex = Math.Max(0, paths.IndexOf(current));
+    }
+
+    private void ClosePreview()
+    {
+        previewPaths = null;
     }
 
     private string ReasonsSuffix(string path)
