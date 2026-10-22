@@ -122,6 +122,25 @@ code { background: var(--db-surface2); padding: 0 0.3rem; border-radius: 3px; }
 .db-path { word-break: break-all; color: var(--db-fg); }
 .db-extra { color: var(--db-muted); font-size: 0.85rem; }
 
+/* hover preview: --hurl is only fetched when :hover applies (lazy) */
+.db-hoverable .db-path { cursor: zoom-in; }
+.db-hoverable .db-path:hover { color: var(--db-accent); }
+.db-hoverable:hover::after {
+    content: "";
+    position: fixed;
+    right: 24px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: min(430px, 40vw);
+    height: min(560px, 80vh);
+    background: var(--db-surface) center / contain no-repeat var(--hurl);
+    border: 1px solid var(--db-border);
+    border-radius: var(--db-radius);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    z-index: 400;
+    pointer-events: none;
+}
+
 /* badges */
 .db-badge {
     display: inline-block;
