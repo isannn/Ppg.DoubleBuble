@@ -1,3 +1,5 @@
+@using DoubleBuble.Core
+@using DoubleBuble.Core.Config
 @using DoubleBuble.Core.Dedup
 @using DoubleBuble.Web.Services
 @inject SelectionState Selection
@@ -9,7 +11,8 @@
     {
         <img class="db-thumb" src="/thumb?path=@Uri.EscapeDataString(Path)" loading="lazy" alt="" />
     }
-    <span class="db-path">@Path</span>
+    <span class="db-path-wrap @(HoverStyle is null ? null : "db-hoverable")"
+          style="@HoverStyle"><span class="db-path">@Path</span></span>
     @if (OnPreview.HasDelegate)
     {
         <button class="db-btn db-btn-preview" @onclick="OnPreview" title="preview">⧉</button>
@@ -42,4 +45,31 @@
     [Parameter] public bool WebAsset { get; set; }
     [Parameter] public string? Extra { get; set; }
     [Parameter] public EventCallback OnPreview { get; set; }
+
+    private static readonly HashSet<string> PhotoExts =
+        new(AppConfig.DefaultExtensions()[FileTypes.Photo], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> VideoExts =
+        new(AppConfig.DefaultExtensions()[FileTypes.Video], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Sets --hurl for the CSS hover tooltip; null → no tooltip.
+    /// photos → /thumb, video+pdf/epub/fb2 → /preview/data (cover/page/frame).</summary>
+    private string? HoverStyle
+    {
+        get
+        {
+            string ext = System.IO.Path.GetExtension(Path).TrimStart('.');
+            string enc = Uri.EscapeDataString(Path);
+            if (PhotoExts.Contains(ext))
+            {
+                return $"--hurl:url('/thumb?path={enc}')";
+            }
+            if (VideoExts.Contains(ext) || ext.Equals("pdf", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals("epub", StringComparison.OrdinalIgnoreCase)
+                || ext.Equals("fb2", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"--hurl:url('/preview/data?path={enc}')";
+            }
+            return null;
+        }
+    }
 }
