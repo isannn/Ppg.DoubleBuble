@@ -252,16 +252,52 @@ public class BookSimilarityTests
     [Test]
     public void Metadata_rule_groups_when_no_signature()
     {
-        var a = Row("x/Dune.epub", "Dune", "Frank Herbert", []);
-        var b = Row("y/Dune.djvu", "Dune", "Frank Herbert", []);
+        var a = Row("x/Dune.epub", "Dune Messiah", "Frank Herbert", []);
+        var b = Row("y/Dune.djvu", "Dune Messiah", "Frank Herbert", []);
         Assert.That(BookSimilarityService.AreSimilar(a, b, 0.5), Is.True);
     }
 
     [Test]
     public void Different_author_does_not_group()
     {
-        var a = Row("x/Dune.epub", "Dune", "Frank Herbert", []);
-        var b = Row("y/Dune.epub", "Dune", "Someone Else", []);
+        var a = Row("x/Dune.epub", "Dune Messiah", "Frank Herbert", []);
+        var b = Row("y/Dune.epub", "Dune Messiah", "Someone Else", []);
+        Assert.That(BookSimilarityService.AreSimilar(a, b, 0.5), Is.False);
+    }
+
+    [Test]
+    public void Author_name_as_title_does_not_fuse_different_books()
+    {
+        // self-pub PDFs put "First Last" into Title — all books by the author
+        // then share (title,author) and would fuse into one mega-group
+        var a = Row("x/js_galleries.pdf", "Валерий Янцев", "Валерий",
+            SigOf(string.Join(' ', Enumerable.Range(0, 200).Select(i => $"aa{i}"))));
+        var b = Row("y/js_editors.pdf", "Валерий Янцев", "Валерий",
+            SigOf(string.Join(' ', Enumerable.Range(0, 200).Select(i => $"bb{i}"))));
+        var c = Row("z/python_web.pdf", "Валерий Янцев", "Валерий",
+            SigOf(string.Join(' ', Enumerable.Range(0, 200).Select(i => $"cc{i}"))));
+        Assert.That(BookSimilarityService.AreSimilar(a, b, 0.5), Is.False);
+        BookReport report = BookSimilarityService.BuildBookReport([a, b, c], 0.5);
+        Assert.That(report.Groups, Is.Empty);
+    }
+
+    [Test]
+    public void Same_book_dups_still_group_when_title_is_author_name()
+    {
+        // same text content must still merge even though the meta rule rejects
+        string text = string.Join(' ', Enumerable.Range(0, 300).Select(i => $"same{i}"));
+        var a = Row("x/book.pdf", "Валерий Янцев", "Валерий", SigOf(text));
+        var b = Row("y/book (2).pdf", "Валерий Янцев", "Валерий", SigOf(text));
+        Assert.That(BookSimilarityService.AreSimilar(a, b, 0.5), Is.True);
+        Assert.That(BookSimilarityService.BuildBookReport([a, b], 0.5).Groups,
+            Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void Single_word_title_relies_on_signature_not_meta()
+    {
+        var a = Row("x/d.epub", "Dune", "Frank Herbert", []);
+        var b = Row("y/d.djvu", "Dune", "Frank Herbert", []);
         Assert.That(BookSimilarityService.AreSimilar(a, b, 0.5), Is.False);
     }
 
