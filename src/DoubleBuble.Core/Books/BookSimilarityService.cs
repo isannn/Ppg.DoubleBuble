@@ -83,10 +83,26 @@ public static class BookSimilarityService
         {
             return true;
         }
-        return Normalize.Meta(a.Title).Length >= MinTitleLength
+        return HasInformativeTitle(a) && HasInformativeTitle(b)
             && Normalize.Meta(a.Title) == Normalize.Meta(b.Title)
-            && Normalize.Meta(a.Author).Length > 0
             && Normalize.Meta(a.Author) == Normalize.Meta(b.Author);
+    }
+
+    /// <summary>Meta-only match requires a title carrying ≥2 words beyond the
+    /// author's name — self-published PDFs often store "First Last" as Title,
+    /// which would fuse every book by that author into one group.</summary>
+    internal static bool HasInformativeTitle(BookRow row)
+    {
+        string title = Normalize.Meta(row.Title);
+        string author = Normalize.Meta(row.Author);
+        if (title.Length < MinTitleLength || author.Length == 0 || title == author)
+        {
+            return false;
+        }
+        var authorTokens = new HashSet<string>(
+            author.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Count(t => !authorTokens.Contains(t)) >= 2;
     }
 
     /// <summary>Union-find clustering over the similarity predicate.
@@ -163,12 +179,12 @@ public static class BookSimilarityService
         var metaBuckets = new Dictionary<(string, string), List<int>>();
         for (int i = 0; i < rows.Count; i++)
         {
-            string title = Normalize.Meta(rows[i].Title);
-            string author = Normalize.Meta(rows[i].Author);
-            if (title.Length < MinTitleLength || author.Length == 0)
+            if (!HasInformativeTitle(rows[i]))
             {
                 continue;
             }
+            string title = Normalize.Meta(rows[i].Title);
+            string author = Normalize.Meta(rows[i].Author);
             var key = (title, author);
             if (!metaBuckets.TryGetValue(key, out List<int>? bucket))
             {
