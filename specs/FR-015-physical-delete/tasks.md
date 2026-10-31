@@ -1,6 +1,6 @@
 # FR-015 tasks
 
-- [ ] task-29 `tasks/task-29-delete-core` — Models (Delete/Deleted),
+- [x] task-29 `tasks/task-29-delete-core` — Models (Delete/Deleted),
       ActionPlanner extraction, IFileDeleter + RecycleBinFileDeleter,
       DeleteService, ICatalog/Pg/Fake MarkPathsMissingAsync, CLI
       `delete`, usage.txt, DeleteTests green
