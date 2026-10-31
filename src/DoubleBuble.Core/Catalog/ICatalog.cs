@@ -56,6 +56,9 @@ public interface ICatalog
     Task<List<OrphanRoot>> LoadOrphanRootsAsync(IReadOnlyList<string> activeRoots, CancellationToken ct = default);
     /// <summary>Rows under the given (orphan) roots → status=missing.</summary>
     Task<long> MarkOrphansMissingAsync(IReadOnlyList<string> roots, CancellationToken ct = default);
+    /// <summary>Rows at the given paths → status=missing (used by delete
+    /// actions so reports stop offering gone files before the next scan).</summary>
+    Task<long> MarkPathsMissingAsync(IReadOnlyList<string> paths, CancellationToken ct = default);
     /// <summary>Hard-delete rows already missing. Returns deleted count.</summary>
     Task<long> PruneMissingAsync(CancellationToken ct = default);
     Task LogErrorAsync(long scanId, string path, string message, CancellationToken ct = default);
