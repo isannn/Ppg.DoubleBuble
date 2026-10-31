@@ -61,6 +61,8 @@ doublebuble db migrate / db status       # apply migrations / check schema versi
 doublebuble quarantine <paths…>          # dry-run: move to quarantine root
 doublebuble quarantine <paths…> --apply  # actually move (journaled)
 doublebuble quarantine <paths…> --apply --allow-web-assets
+doublebuble delete <paths…>              # dry-run: send to the Recycle Bin
+doublebuble delete <paths…> --apply      # actually delete (journaled, no undo)
 doublebuble undo <op-id>                 # restore moved files (never overwrites)
 doublebuble ops                          # operation journal
 doublebuble hardlink <paths…> --apply    # relink byte-identical dups (NTFS)
@@ -76,9 +78,9 @@ Web UI (`src/DoubleBuble.Web`, Blazor Server) — review dashboard:
 `/` catalog stats + last scan, `/duplicates` exact groups, `/similar`
 photo/video/book near-dup groups with photo thumbnails (`/thumb` serves
 only files under configured roots, ≤256 px jpeg). Per-file checkboxes
-accumulate into `/selection` (in-memory per session) with a
-preview→apply quarantine action bar; `/ops` lists the operation
-journal and offers undo.
+accumulate into `/selection` (in-memory per session) with
+preview→apply quarantine and Recycle-Bin delete action bars; `/ops`
+lists the operation journal and offers undo for quarantines.
 
 Actions (FR-009): `quarantine` moves files into `quarantineRoot`
 (default `%LOCALAPPDATA%\DoubleBuble\quarantine`, auto-excluded from
@@ -90,6 +92,14 @@ journal — occupied destination slots are skipped, never overwritten.
 `web_asset` members refuse quarantine unless `--allow-web-assets`;
 `hardlink` is the suggested action for byte-identical duplicates
 (NTFS `CreateHardLink`, crash-safe `.hardlink-tmp` dance).
+
+Delete (FR-015): `delete` sends files to the **Recycle Bin** via the
+Windows shell — never a silent `File.Delete`; paths the shell can't
+recycle (UNC, bin-disabled volumes) fail per item. Same dry-run →
+apply → journal flow; deleted catalog rows are marked `missing`
+right away. There is no `undo` for deletes — restore via Explorer's
+Recycle Bin. The web `/selection` gates delete-apply behind an
+"I understand" checkbox.
 
 Keeper rules (FR-010): every group re-ranks members by the configured
 ruleset — config section `keeper` (`preferRoots`, `preferExts`,

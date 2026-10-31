@@ -41,6 +41,10 @@ else
                     <button class="db-btn" @onclick="() => UndoAsync(op.Id)"
                             disabled="@busy">undo</button>
                 }
+                @if (op.Kind == "delete")
+                {
+                    <span class="db-extra">restore via the Recycle Bin</span>
+                }
             </div>
             <table class="db-table">
                 <thead><tr><th>source</th><th>status</th><th>target / error</th></tr></thead>

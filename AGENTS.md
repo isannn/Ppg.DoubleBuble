@@ -60,8 +60,11 @@ specs/FR-xxx-<slug>/
 ## Data (critical)
 
 - Dedup operations are irreversible for user data: **delete — only
-  via quarantine** (move to a dedicated folder), never direct deletion.
-- Any file action — dry-run by default, operation journal for undo.
+  via quarantine** (move to a dedicated folder) or via `DeleteService`
+  → **Recycle Bin** (journaled, recoverable via Explorer); silent
+  `File.Delete` / permanent deletion is forbidden.
+- Any file action — dry-run by default, operation journal for undo
+  (delete ops journal sources but have no undo — restore via Recycle Bin).
 - Test file corpora go to `_fixtures/` or are generated; real user
   collections must not be committed.
 

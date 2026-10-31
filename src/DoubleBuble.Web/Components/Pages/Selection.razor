@@ -14,8 +14,9 @@
 
 <p class="db-extra">
     Files marked for review. Quarantine moves files into the quarantine
-    root — nothing is ever deleted; every applied action is journaled
-    and can be reverted on the <a href="/ops">ops</a> page.
+    root (undo-able on the <a href="/ops">ops</a> page). Delete sends
+    them to the Recycle Bin — no undo, but recoverable via Explorer.
+    Every applied action is journaled.
 </p>
 
 @if (Sel.Count == 0)
@@ -41,12 +42,39 @@ else
         <button class="db-btn" @onclick="ClearAll" disabled="@busy">clear all</button>
     </div>
 
+    <div class="db-actionbar">
+        <button class="db-btn" @onclick="PreviewDeleteAsync" disabled="@busy">
+            preview delete
+        </button>
+        @if (delPlan is not null && delPlan.OkCount > 0)
+        {
+            <label class="db-extra">
+                <input type="checkbox" @bind="understandDelete" />
+                I understand — files go to the Recycle Bin
+            </label>
+            <button class="db-btn db-btn-danger" @onclick="ApplyDeleteAsync"
+                    disabled="@(busy || !understandDelete)">
+                delete (@delPlan.OkCount files)
+            </button>
+        }
+    </div>
+
     @if (applied is not null)
     {
         <div class="db-note">
             op #@applied.Id — <strong>@applied.Status</strong>:
             @applied.Items.Count(i => i.Status == ItemStatus.Moved) moved,
             @applied.Items.Count(i => i.Status == ItemStatus.Failed) failed.
+            <a href="/ops">journal →</a>
+        </div>
+    }
+    else if (appliedDelete is not null)
+    {
+        <div class="db-note">
+            op #@appliedDelete.Id — <strong>@appliedDelete.Status</strong>:
+            @appliedDelete.Items.Count(i => i.Status == ItemStatus.Deleted) deleted,
+            @appliedDelete.Items.Count(i => i.Status == ItemStatus.Failed) failed
+            — restore via the Recycle Bin.
             <a href="/ops">journal →</a>
         </div>
     }
@@ -58,13 +86,21 @@ else
             nothing touched yet)
         </div>
     }
+    else if (delPlan is not null)
+    {
+        <div class="db-note">
+            preview → <code>@DeleteService.RecycleBinTarget</code>:
+            @delPlan.OkCount to delete, @delPlan.RefusedCount refused (dry-run —
+            nothing touched yet)
+        </div>
+    }
 
     <table class="db-table">
         <thead><tr><th></th><th>path</th><th>plan</th></tr></thead>
         <tbody>
         @foreach (string path in Sel.Snapshot())
         {
-            ActionItem? item = plan?.Items.FirstOrDefault(i =>
+            ActionItem? item = (plan ?? delPlan)?.Items.FirstOrDefault(i =>
                 string.Equals(i.Source, path, StringComparison.OrdinalIgnoreCase));
             <tr>
                 <td><input type="checkbox" checked
@@ -79,14 +115,20 @@ else
 
 @code {
     private ActionPlan? plan;
+    private ActionPlan? delPlan;
     private OpSummary? applied;
+    private OpSummary? appliedDelete;
     private bool allowWebAssets;
+    private bool understandDelete;
     private bool busy;
 
     private async Task PreviewAsync()
     {
         busy = true;
         applied = null;
+        appliedDelete = null;
+        delPlan = null;
+        understandDelete = false;
         try
         {
             plan = await QuarantineService.PlanAsync(
@@ -124,11 +166,59 @@ else
         }
     }
 
+    private async Task PreviewDeleteAsync()
+    {
+        busy = true;
+        applied = null;
+        appliedDelete = null;
+        plan = null;
+        understandDelete = false;
+        try
+        {
+            delPlan = await DeleteService.PlanAsync(
+                Catalog, Sel.Snapshot(), allowWebAssets);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ApplyDeleteAsync()
+    {
+        if (delPlan is null || !understandDelete)
+        {
+            return;
+        }
+        busy = true;
+        try
+        {
+            appliedDelete = await DeleteService.ApplyAsync(Catalog, delPlan);
+            Reports.Invalidate();
+            foreach (ActionItem item in appliedDelete.Items)
+            {
+                if (item.Status == ItemStatus.Deleted)
+                {
+                    Sel.Toggle(item.Source); // drop deleted files from the selection
+                }
+            }
+            delPlan = null;
+            understandDelete = false;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
     private void ClearAll()
     {
         Sel.Clear();
         plan = null;
+        delPlan = null;
         applied = null;
+        appliedDelete = null;
+        understandDelete = false;
     }
 
     private static string PlanLabel(ActionItem? item)
@@ -138,6 +228,7 @@ else
             ItemStatus.Refused => $"refused: {item.Error}",
             ItemStatus.Pending => $"→ {item.Target}",
             ItemStatus.Moved => "moved",
+            ItemStatus.Deleted => "deleted (recycle bin)",
             ItemStatus.Failed => $"failed: {item.Error}",
             _ => string.Empty,
         };

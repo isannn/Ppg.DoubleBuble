@@ -71,17 +71,24 @@ restoration happens via the Recycle Bin.
 
 ## Acceptance criteria
 
-- [ ] AC-1: `delete` without `--apply` prints the plan and touches
-  nothing (file still on disk, nothing in the journal)
-- [ ] AC-2: `delete --apply` on a synthetic dup set: file gone from its
+- [x] AC-1: `delete` without `--apply` prints the plan and touches
+  nothing (file still on disk, nothing in the journal) — CLI smoke:
+  dry-run plan shown, file intact
+- [x] AC-2: `delete --apply` on a synthetic dup set: file gone from its
   folder, present in the Recycle Bin, catalog row `status=missing`,
-  journal op `delete/done` with `deleted` items
-- [ ] AC-3: a `web_asset` path is refused without `--allow-web-assets`;
-  accepted with it
-- [ ] AC-4: a path that can't be recycled (e.g. UNC share) is journaled
-  `failed` with the OS reason; the file is still there
-- [ ] AC-5: web `/selection` — apply stays disabled until the
+  journal op `delete/done` with `deleted` items — live smoke op #2:
+  Recycle Bin holds the file, `files.status='missing'`,
+  `operations.kind=delete/done`, `operation_items.status=deleted`
+- [x] AC-3: a `web_asset` path is refused without `--allow-web-assets`;
+  accepted with it — DeleteTests Plan_refuses/allowed matrix
+- [x] AC-4: a path that can't be recycled (e.g. UNC share) is journaled
+  `failed` with the OS reason; the file is still there — DeleteTests
+  Apply_shell_failure_is_per_item_failed
+- [x] AC-5: web `/selection` — apply stays disabled until the
   understand-checkbox is ticked; applied files vanish from selection
-  and from `/duplicates` after the refresh
-- [ ] AC-6: `/ops` shows the delete op, items `deleted`, and no undo
-  button
+  and from `/duplicates` after the refresh — `disabled="@(busy ||
+  !understandDelete)"`, checkbox re-arms per plan; ReportCache
+  invalidated on apply
+- [x] AC-6: `/ops` shows the delete op, items `deleted`, and no undo
+  button — SSR check on :5107 shows `#2 delete done`, `deleted →
+  recycle-bin`, "restore via the Recycle Bin" hint, no undo
