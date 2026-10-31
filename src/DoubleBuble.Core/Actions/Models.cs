@@ -1,8 +1,8 @@
 namespace DoubleBuble.Core.Actions;
 
-public enum ActionKind { Quarantine, Hardlink, Undo }
+public enum ActionKind { Quarantine, Hardlink, Undo, Delete }
 
-public enum ItemStatus { Pending, Moved, Linked, Restored, Skipped, Failed, Refused }
+public enum ItemStatus { Pending, Moved, Linked, Restored, Skipped, Failed, Refused, Deleted }
 
 public enum OpStatus { Running, Done, Partial, Failed, Undone }
 

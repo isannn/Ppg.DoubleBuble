@@ -46,6 +46,11 @@ public sealed class PgCatalog : ICatalog
         where root = any(@roots) and status <> 'missing'
         """;
 
+    private const string MarkPathsMissingSql = """
+        update files set status='missing', updated_at=now()
+        where path = any(@paths) and status <> 'missing'
+        """;
+
     private const string PruneMissingSql = "delete from files where status='missing'";
 
     private const string LogErrorSql =
@@ -277,6 +282,17 @@ public sealed class PgCatalog : ICatalog
         await using var conn = await OpenAsync(ct);
         return await conn.ExecuteAsync(new CommandDefinition(MarkOrphansMissingSql,
             new { roots }, cancellationToken: ct));
+    }
+
+    public async Task<long> MarkPathsMissingAsync(IReadOnlyList<string> paths, CancellationToken ct = default)
+    {
+        if (paths.Count == 0)
+        {
+            return 0;
+        }
+        await using var conn = await OpenAsync(ct);
+        return await conn.ExecuteAsync(new CommandDefinition(MarkPathsMissingSql,
+            new { paths = paths.ToArray() }, cancellationToken: ct));
     }
 
     public async Task<long> PruneMissingAsync(CancellationToken ct = default)
