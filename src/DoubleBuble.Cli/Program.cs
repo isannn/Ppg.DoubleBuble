@@ -36,6 +36,7 @@ try
         ["names", ..] => NamesList(command),
         ["similar", ..] => SimilarList(command),
         ["quarantine", ..] => QuarantineRun(command),
+        ["delete", ..] => DeleteRun(command),
         ["undo", ..] => UndoRun(command),
         ["ops"] => OpsList(),
         ["catalog", "purge", ..] => CatalogPurge(command),
@@ -702,6 +703,48 @@ CliResult QuarantineRun(string[] arguments)
         : CliResult.Warn($"op #{op.Id} — {op.Status}; see `ops` for details");
 }
 
+/// <summary>delete &lt;path…&gt; [--apply] [--allow-web-assets] — send files to the
+/// Recycle Bin; dry-run by default, no undo (restore via Explorer).</summary>
+CliResult DeleteRun(string[] arguments)
+{
+    AppConfig cfg = store.Load();
+    string connStr = cfg.ConnectionString
+        ?? throw new InvalidOperationException($"{ConfigKeys.ConnectionStringEnv} is not set");
+    if (SchemaError(connStr) is CliResult schemaError)
+    {
+        return schemaError;
+    }
+
+    bool apply = arguments.Contains("--apply");
+    bool allowWebAssets = arguments.Contains("--allow-web-assets");
+    List<string> paths = PositionalPaths(arguments);
+    if (paths.Count == 0)
+    {
+        return CliResult.Usage("no paths — delete <path…> [--apply] [--allow-web-assets]");
+    }
+
+    var catalog = new PgCatalog(connStr);
+    ActionPlan plan = DeleteService.PlanAsync(catalog, paths, allowWebAssets)
+        .GetAwaiter().GetResult();
+    RenderPlan(plan, "delete → Recycle Bin");
+
+    if (!apply)
+    {
+        return CliResult.Warn(
+            $"dry-run: {plan.OkCount} to delete, {plan.RefusedCount} refused — rerun with --apply");
+    }
+    if (plan.OkCount == 0)
+    {
+        return CliResult.Warn("nothing to delete");
+    }
+
+    OpSummary op = DeleteService.ApplyAsync(catalog, plan).GetAwaiter().GetResult();
+    RenderOpResult(op);
+    return op.Status == "done"
+        ? CliResult.Info($"op #{op.Id} — done; restore via the Recycle Bin if needed")
+        : CliResult.Warn($"op #{op.Id} — {op.Status}; see `ops` for details");
+}
+
 /// <summary>undo &lt;op-id&gt; — restore moved files by journal, never overwrites.</summary>
 CliResult UndoRun(string[] arguments)
 {
@@ -847,7 +890,7 @@ static void RenderOpResult(OpSummary op)
     {
         string color = item.Status switch
         {
-            ItemStatus.Moved or ItemStatus.Linked or ItemStatus.Restored => "green",
+            ItemStatus.Moved or ItemStatus.Linked or ItemStatus.Restored or ItemStatus.Deleted => "green",
             ItemStatus.Failed or ItemStatus.Refused => "red",
             _ => "grey",
         };

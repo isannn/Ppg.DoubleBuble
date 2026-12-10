@@ -102,6 +102,24 @@ public sealed class FakeCatalog : ICatalog
         return Task.FromResult((long)marked.Count);
     }
 
+    public Task<long> MarkPathsMissingAsync(IReadOnlyList<string> paths, CancellationToken ct = default)
+    {
+        long marked = 0;
+        foreach (string path in paths)
+        {
+            if (Files.TryGetValue(path, out FileRecord? file) && file.Status != FileStatus.Missing)
+            {
+                Files[path] = file with { Status = FileStatus.Missing };
+                marked++;
+            }
+        }
+        MarkedMissingPaths.AddRange(paths);
+        return Task.FromResult(marked);
+    }
+
+    /// <summary>Paths passed to MarkPathsMissingAsync (assertion aid).</summary>
+    public readonly List<string> MarkedMissingPaths = [];
+
     public Task<long> PruneMissingAsync(CancellationToken ct = default)
     {
         var pruned = Files.Values.Where(file => file.Status == FileStatus.Missing)

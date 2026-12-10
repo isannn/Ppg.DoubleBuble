@@ -23,34 +23,12 @@ public static class QuarantineService
     /// <summary>Validate inputs against the catalog; refused items carry the reason.
     /// The op id inside targets is a placeholder until Apply inserts the op row —
     /// plan prints use it as-is.</summary>
-    public static async Task<ActionPlan> PlanAsync(
+    public static Task<ActionPlan> PlanAsync(
         ICatalog catalog, AppConfig cfg, IReadOnlyList<string> paths,
         bool allowWebAssets = false, CancellationToken ct = default)
     {
-        Dictionary<string, ActionableFile> rows =
-            await catalog.LoadActionableAsync(paths, ct);
-        var items = new List<ActionItem>(paths.Count);
-        foreach (string path in paths)
-        {
-            if (!rows.TryGetValue(path, out ActionableFile? row))
-            {
-                items.Add(new(path, null, ItemStatus.Refused, "not in catalog"));
-            }
-            else if (row.Status != FileStatus.Ok)
-            {
-                items.Add(new(path, null, ItemStatus.Refused, $"status={row.Status.ToString().ToLowerInvariant()}"));
-            }
-            else if (row.IsWebAsset && !allowWebAssets)
-            {
-                items.Add(new(path, null, ItemStatus.Refused,
-                    "web_asset — use `hardlink` or --allow-web-assets"));
-            }
-            else
-            {
-                items.Add(new(path, TargetFor(cfg, "<op>", path)));
-            }
-        }
-        return new ActionPlan(ActionKind.Quarantine, items);
+        return ActionPlanner.PlanAsync(catalog, paths, allowWebAssets,
+            path => TargetFor(cfg, "<op>", path), ActionKind.Quarantine, ct);
     }
 
     /// <summary>Move pending items into quarantine; journal every outcome.</summary>
